@@ -49,7 +49,7 @@ export function Nav() {
           {label}
         </Link>
       ))}
-      <Link className={`l${pathname === "/resume" ? " on" : ""}`} href="/resume">
+      <Link className={`l${pathname === "/resume" || pathname === "/pt/curriculo" ? " on" : ""}`} href="/resume">
         Résumé
       </Link>
       <Link className="btn pri sm" href="/#contact">

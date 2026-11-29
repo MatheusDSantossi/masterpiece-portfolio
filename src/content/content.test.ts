@@ -2,7 +2,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { paintingPath } from "@/lib/paint/art-layout";
-import { jobs, resume, socials, tools } from "./profile";
+import { jobs, socials, tools } from "./profile";
+import { resumes } from "./resume";
 import { getProject, projects, relatedProjects } from "./projects";
 
 describe("projects", () => {
@@ -72,13 +73,34 @@ describe("profile", () => {
   });
 
   it("lists backend tools and the Reddit profile", () => {
-    expect(tools.some((row) => row.label === "Backend and infra")).toBe(true);
+    expect(tools.some((row) => row.label === "Backend")).toBe(true);
     expect(socials.some((social) => social.network === "Reddit")).toBe(true);
   });
 });
 
 describe("resume", () => {
-  it("only lists projects that exist", () => {
-    for (const slug of resume.projectSlugs) expect(getProject(slug), slug).toBeDefined();
+  const [en, pt] = [resumes.en, resumes.pt];
+
+  it("has the same shape in both languages", () => {
+    expect(pt.skills).toHaveLength(en.skills.length);
+    expect(pt.experience).toHaveLength(en.experience.length);
+    expect(pt.projects).toHaveLength(en.projects.length);
+    expect(pt.education).toHaveLength(en.education.length);
+    en.experience.forEach((job, i) => {
+      expect(pt.experience[i]?.start, job.company).toBe(job.start);
+      expect(pt.experience[i]?.end, job.company).toBe(job.end);
+      expect(pt.experience[i]?.bullets.length, job.company).toBeGreaterThan(0);
+    });
+    en.projects.forEach((project, i) => expect(pt.projects[i]?.slug, project.name).toBe(project.slug));
+  });
+
+  it("only links projects that have a case study", () => {
+    for (const { name, slug } of en.projects) if (slug) expect(getProject(slug), name).toBeDefined();
+  });
+
+  it("closes every bold marker", () => {
+    for (const resume of [en, pt])
+      for (const text of [...resume.experience, ...resume.projects].flatMap((entry) => entry.bullets))
+        expect(text.split("**").length % 2, text).toBe(1);
   });
 });
