@@ -51,6 +51,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <footer>
           <div className="wrap">
             <span>{profile.name} · 2026</span>
+            <span>Breaking walls</span>
           </div>
         </footer>
         <TiltEffect />
