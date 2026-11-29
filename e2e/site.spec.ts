@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { resumes } from "../src/content/resume";
 import { projects } from "../src/content/projects";
+import { RESUME_ROUTES } from "../src/lib/resume";
 
 test("home renders every section, job and project", async ({ page }) => {
   await page.goto("/");
@@ -46,9 +48,27 @@ test("unknown project is a 404 and the old Plai alias redirects", async ({ page 
   await expect(page).toHaveURL(/\/projects\/plai$/);
 });
 
+test("resume renders in both languages, links its PDF, and prints only the sheet", async ({ page, request }) => {
+  for (const [locale, heading] of [["en", "Experience,"], ["pt", "Experiência,"]] as const) {
+    const { path, pdf } = RESUME_ROUTES[locale];
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(heading);
+    await expect(page.locator(".sheet .sh-entry")).toHaveCount(resumes[locale].experience.length + resumes[locale].projects.length);
+    await expect(page.locator(`a[href="${pdf}"]`)).toBeVisible();
+    const file = await request.get(pdf);
+    expect(file.status(), pdf).toBe(200);
+    expect(file.headers()["content-type"]).toContain("application/pdf");
+  }
+  await expect(page.locator("[data-resume-phone]")).toBeHidden();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".nav")).toBeHidden();
+  await expect(page.locator(".rhero")).toBeHidden();
+  await expect(page.locator(".sheet")).toBeVisible();
+});
+
 test("no horizontal scroll", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
-  for (const path of ["/", "/projects", "/projects/posture-guard"]) {
+  for (const path of ["/", "/projects", "/projects/posture-guard", "/resume", "/pt/curriculo"]) {
     await page.goto(path);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, path).toBeLessThanOrEqual(0);

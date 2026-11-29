@@ -73,3 +73,55 @@ export type Social = {
   handle: string;
   href: string;
 };
+
+export type Locale = "en" | "pt";
+
+export type ResumeSkillRow = {
+  label: string;
+  items: string[];
+};
+
+export type ResumeExperience = {
+  company: string;
+  role: string;
+  /** "YYYY-MM". */
+  start: string;
+  /** "YYYY-MM"; absent for the current job. */
+  end?: string;
+  /** One line under the title: scope, stack, scale, or a promotion. */
+  context?: string;
+  /** One or two sentences for the home page's Work timeline. */
+  summary: string;
+  /** Résumé bullets; `**text**` is set in bold. */
+  bullets: string[];
+};
+
+export type ResumeProject = {
+  name: string;
+  kind: string;
+  stack: string[];
+  /** Case study on this site, when there is one. */
+  slug?: string;
+  bullets: string[];
+};
+
+export type ResumeEducation = {
+  degree: string;
+  school: string;
+  start: string;
+  end: string;
+};
+
+export type Resume = {
+  locale: Locale;
+  title: string;
+  focus: string[];
+  location: string;
+  availability: string;
+  summary: string;
+  skills: ResumeSkillRow[];
+  experience: ResumeExperience[];
+  projects: ResumeProject[];
+  education: ResumeEducation[];
+  languages: string[];
+};
