@@ -91,7 +91,7 @@ const en: Resume = {
       name: "Hecate",
       kind: "Multi-tenant AI Chatbot for Retail (undergraduate thesis)",
       stack: stacks.hecate,
-      slug: "hecate-landing-page",
+      slug: "hecate",
       bullets: [
         "Built a REST API with per-store data isolation, token and Google OAuth authentication, invite-based staff accounts and CSV/XLSX catalog import.",
         "Designed a hybrid retrieval pipeline: LLM query rewriting and spaCy extraction, PostgreSQL pg_trgm fuzzy matching and embedding-based reranking, with Gemini answering from the matched rows.",
@@ -215,7 +215,7 @@ const pt: Resume = {
       name: "Hecate",
       kind: "Chatbot com IA Multi-tenant para Varejo (TCC)",
       stack: stacks.hecate,
-      slug: "hecate-landing-page",
+      slug: "hecate",
       bullets: [
         "API REST com isolamento de dados por loja, autenticação por token e Google OAuth, convites para equipe e importação de catálogo via CSV/XLSX.",
         "Pipeline de busca híbrida: reescrita de consulta com LLM e extração com spaCy, busca aproximada com pg_trgm no PostgreSQL e reordenação por embeddings, com o Gemini respondendo a partir dos produtos encontrados.",

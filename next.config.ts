@@ -5,6 +5,7 @@ export const config: NextConfig = {
   async redirects() {
     return [
       { source: "/projects/plai-landing-page", destination: "/projects/plai", permanent: true },
+      { source: "/projects/hecate-landing-page", destination: "/projects/hecate", permanent: true },
     ];
   },
 };
