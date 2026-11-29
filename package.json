@@ -32,5 +32,10 @@
     "eslint-config-next": "^15.5.29",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "postcss@<8.5.23": "^8.5.23"
+    }
   }
 }
