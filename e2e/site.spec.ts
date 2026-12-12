@@ -42,10 +42,12 @@ test("every case study is prerendered and complete", async ({ page }) => {
   }
 });
 
-test("unknown project is a 404 and the old Plai alias redirects", async ({ page }) => {
+test("unknown project is a 404 and old project slugs redirect", async ({ page }) => {
   expect((await page.goto("/projects/nope"))?.status()).toBe(404);
   await page.goto("/projects/plai-landing-page");
   await expect(page).toHaveURL(/\/projects\/plai$/);
+  await page.goto("/projects/hecate-landing-page");
+  await expect(page).toHaveURL(/\/projects\/hecate$/);
 });
 
 test("resume renders in both languages, links its PDF, and prints only the sheet", async ({ page, request }) => {
