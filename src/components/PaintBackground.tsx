@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { blendLight, sceneLight, type Light } from "@/lib/paint/day";
+import { blendLight, horizonDrift, sceneLight, type Light } from "@/lib/paint/day";
 import { createPrograms, type Program } from "@/lib/paint/gl";
 import { CELLS_FS, LANDSCAPE_FS } from "@/lib/paint/landscape-shader";
 
@@ -64,9 +64,9 @@ export function PaintBackground() {
       measureScenes();
     };
 
-    const currentLight = (): Light & { k: number } => {
+    const currentLight = (): Light & { drift: number } => {
       const first = scenes[0];
-      if (!first) return { ...sceneLight(0), k: 0 };
+      if (!first) return { ...sceneLight(0), drift: horizonDrift(0, 0) };
       const mid = sy + innerHeight * 0.5;
       let i = 0;
       while (i < centers.length - 2 && mid > (centers[i + 1] ?? Infinity)) i++;
@@ -76,7 +76,7 @@ export function PaintBackground() {
       const c1 = centers[i + 1] ?? c0;
       const k = centers.length > 1 && c1 !== c0 ? Math.min(1, Math.max(0, (mid - c0) / (c1 - c0))) : 0;
       const e = k * k * (3 - 2 * k);
-      return { ...blendLight(sceneLight(Number(a.dataset.scene)), sceneLight(Number(b.dataset.scene)), e), k: e };
+      return { ...blendLight(sceneLight(Number(a.dataset.scene)), sceneLight(Number(b.dataset.scene)), e), drift: horizonDrift(i, e) };
     };
 
     /** Finds each pixel's stroke for the current canvas size. Costs about one frame of the old shader. */
@@ -103,7 +103,7 @@ export function PaintBackground() {
       const s = currentLight();
       gl.uniform2f(uniform("uRes"), canvas.width, canvas.height);
       gl.uniform2f(uniform("uMouse"), bx * dpr, (innerHeight - by) * dpr);
-      gl.uniform2f(uniform("uPar"), px, py * 0.6 + (s.k - 0.5) * 1.4);
+      gl.uniform2f(uniform("uPar"), px, py * 0.6 + s.drift);
       gl.uniform2f(uniform("uSun"), s.sp[0], s.sp[1]);
       gl.uniform1f(uniform("uBead"), innerWidth < 640 ? 0 : 0.105);
       gl.uniform1f(uniform("uSeed"), SEED);
