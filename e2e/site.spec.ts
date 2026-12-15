@@ -50,6 +50,20 @@ test("unknown project is a 404 and old project slugs redirect", async ({ page })
   await expect(page).toHaveURL(/\/projects\/hecate$/);
 });
 
+test("each language's pages declare their own html lang", async ({ page }) => {
+  for (const [path, lang] of [["/", "en"], ["/projects", "en"], ["/projects/plai", "en"], ["/resume", "en"], ["/pt/curriculo", "pt-BR"]] as const) {
+    await page.goto(path);
+    await expect(page.locator("html"), path).toHaveAttribute("lang", lang);
+  }
+});
+
+test("unmatched URLs are a 404 with the site's not-found page", async ({ page }) => {
+  for (const path of ["/nope", "/pt/nada", "/a/b/c"]) {
+    expect((await page.goto(path))?.status(), path).toBe(404);
+    await expect(page.getByRole("heading", { level: 1 }), path).toContainText("Nothing hangs");
+  }
+});
+
 test("resume renders in both languages, links its PDF, and prints only the sheet", async ({ page, request }) => {
   for (const [locale, heading] of [["en", "Experience,"], ["pt", "Experiência,"]] as const) {
     const { path, pdf } = RESUME_ROUTES[locale];

@@ -5,8 +5,15 @@ import { TiltEffect } from "@/components/Effects";
 import { Nav } from "@/components/Nav";
 import { PaintBackground } from "@/components/PaintBackground";
 import { profile } from "@/content/profile";
+import type { Locale } from "@/content/types";
+import { HTML_LANG } from "@/lib/i18n";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
+
+/**
+ * The document shell shared by the (en) and (pt) root layouts. Each language has its own root layout
+ * so <html lang> is right on every page; this keeps the two from drifting apart.
+ */
 
 const fraunces = Fraunces({
   subsets: ["latin"],
@@ -20,7 +27,7 @@ const instrument = Instrument_Sans({
   variable: "--font-instrument",
 });
 
-export const metadata: Metadata = {
+export const siteMetadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
     default: `${profile.name} · ${profile.role}`,
@@ -36,14 +43,14 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", creator: "@MSantos79880" },
 };
 
-export const viewport: Viewport = {
+export const siteViewport: Viewport = {
   themeColor: "#0C1320",
   colorScheme: "dark",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export function RootShell({ locale, children }: { locale: Locale; children: ReactNode }) {
   return (
-    <html lang="en" className={`${fraunces.variable} ${instrument.variable}`}>
+    <html lang={HTML_LANG[locale]} className={`${fraunces.variable} ${instrument.variable}`}>
       <body>
         <PaintBackground />
         <Nav />
