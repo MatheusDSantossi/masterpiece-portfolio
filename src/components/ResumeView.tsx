@@ -3,6 +3,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { currentJob, profile, socials } from "@/content/profile";
 import { resumes } from "@/content/resume";
 import type { Locale } from "@/content/types";
+import { HTML_LANG } from "@/lib/i18n";
 import { formatPeriod, RESUME_ROUTES, splitEmphasis } from "@/lib/resume";
 import { absoluteUrl } from "@/lib/site";
 import "./ResumeSheet.css";
@@ -40,7 +41,6 @@ const TEXT = {
   },
 } as const;
 
-const HTML_LANG: Record<Locale, string> = { en: "en", pt: "pt-BR" };
 const OTHER: Record<Locale, Locale> = { en: "pt", pt: "en" };
 
 /** "https://www.linkedin.com/in/x" to "linkedin.com/in/x", the way résumés print links. */

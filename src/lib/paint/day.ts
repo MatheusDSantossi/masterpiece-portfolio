@@ -48,6 +48,20 @@ export function blendLight(a: Light, b: Light, t: number): Light {
   };
 }
 
+/** How far the horizon and bank drift between two scene centers, either side of rest. */
+const DRIFT = 0.7;
+
+/**
+ * Vertical parallax for scroll progress `eased` (0..1, already eased) through `segment`, the pair of
+ * scenes the viewport is between. v2 used (eased - 0.5) * 1.4 in every segment, which jumps from +0.7
+ * to -0.7 when the viewport passes a scene center: the bank snapped about 90px in one frame. Alternating
+ * the direction each segment keeps v2's range and speed but makes each segment start where the last ended.
+ */
+export function horizonDrift(segment: number, eased: number): number {
+  const rising = segment % 2 === 0;
+  return (rising ? eased - 0.5 : 0.5 - eased) * 2 * DRIFT;
+}
+
 export function sceneLight(index: number): Light {
   return DAY[Math.min(Math.max(index, 0), DAY.length - 1)] ?? light("#2B3F6B", "#F2A98A", "#FFD9A0", "#2A3350", "#27405F", [0.42, 0], 0, 0.84);
 }

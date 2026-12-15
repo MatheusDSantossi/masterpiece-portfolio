@@ -11,8 +11,8 @@ import { absoluteUrl, SITE_URL } from "@/lib/site";
 
 type Props = { params: Promise<{ slug: string }> };
 
-export const dynamicParams = false;
-
+// Unknown slugs render on demand and hit notFound() below. dynamicParams = false would also 404, but
+// with the [...missing] catch-all Next.js then logs an internal NoFallbackError for every unknown slug.
 export function generateStaticParams() {
   return projects.map((project) => ({ slug: project.slug }));
 }

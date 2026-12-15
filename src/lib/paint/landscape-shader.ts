@@ -2,8 +2,9 @@
 // Strokes are laid in two layers; each stroke takes the color of the scene at its center.
 // Each of sky(), scene() and paint() is called from exactly one place: shader compilers inline every call,
 // and v2's repeated calls made a program that took 5+ seconds to compile on integrated GPUs.
-// The math is unchanged: a software renderer gives pixel-identical output. GPU drivers may still
-// scatter individual strokes differently, since the sin-based hash amplifies their rounding choices.
+// The math follows v2, except that scene edges (sun, moon, hills, reeds, bank, waterline) fade over half
+// a stroke instead of cutting hard, so strokes no longer flip color one by one while the scene drifts.
+// GPU drivers may scatter individual strokes differently, since the sin-based hash amplifies their rounding choices.
 //
 // Which stroke covers a pixel never changes while the page is open; only the light and the bead do.
 // CELLS_FS finds each pixel's stroke once per canvas size and stores it as a code in a texture,
@@ -55,6 +56,8 @@ export const LANDSCAPE_FS = `precision highp float;
 ${STROKES}
 ${POSITION}
 uniform vec2 uMouse,uPar,uSun;uniform float uBead,uDim,uStars;uniform vec3 cTop,cLow,cSun,cHill,cWater;uniform sampler2D uCells;
+float fw=.002;
+float edge(float x,float at,float soft){return smoothstep(at+soft,at-soft,x);}
 float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<3;i++){v+=a*noise(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return v;}
 float n1(float x){return noise(vec2(x,uSeed*3.7));}
 vec3 sky(vec2 c,float h){
@@ -64,47 +67,50 @@ vec3 sky(vec2 c,float h){
   col=mix(col,mix(cLow,vec3(1.),.35),smoothstep(.54,.86,n)*.48*(1.-.8*uStars)*(.3+.7*t));
   float d=length(c-uSun);
   col+=cSun*exp(-d*5.5)*.5*(1.-uStars);
-  col=mix(col,cSun*1.1,smoothstep(.062,.05,d)*(1.-uStars));
+  col=mix(col,cSun*1.1,edge(d,.056,max(.006,fw))*(1.-uStars));
   vec2 mo=vec2(.40,.30);float dm=length(c-mo);
   col+=vec3(.55,.62,.75)*exp(-dm*9.)*.35*uStars;
-  col=mix(col,vec3(.95,.92,.80),smoothstep(.046,.036,dm)*uStars);
+  col=mix(col,vec3(.95,.92,.80),edge(dm,.041,max(.005,fw))*uStars);
   col+=step(.9925,hash(floor(c*44.)+uSeed))*uStars*smoothstep(.04,.3,t)*vec3(1.,.95,.8);
   float r1=h+.02+.21*n1(c.x*1.25+3.+uPar.x*.04);
   float r2=h-.004+.12*n1(c.x*2.3+9.+uPar.x*.09);
-  if(c.y<r1)col=mix(cHill,cLow,.5);
-  if(c.y<r2)col=mix(cHill,cLow,.18);
+  col=mix(col,mix(cHill,cLow,.5),edge(c.y,r1,fw));
+  col=mix(col,mix(cHill,cLow,.18),edge(c.y,r2,fw));
   return col;}
 vec3 scene(vec2 c){
   float h=H+uPar.y*.02;
-  bool water=c.y<=h;float dep=0.,wob=0.;
-  if(water){dep=h-c.y;wob=(noise(vec2(c.x*2.5+uSeed,c.y*38.))-.5)*(.03+dep*.24);}
+  bool water=c.y<=h+fw;float dep=0.,wob=0.;
+  if(water){dep=max(h-c.y,0.);wob=(noise(vec2(c.x*2.5+uSeed,c.y*38.))-.5)*(.03+dep*.24);}
   vec3 col=sky(water?vec2(c.x+wob,h+dep*.9):c,h);
   if(water){
-    col=mix(col,cWater,.30+dep*.55);
+    col=mix(col,cWater,(.30+dep*.55)*edge(c.y,h,fw));
     float lx=mix(uSun.x,.40,uStars);
     float g=exp(-abs(c.x-lx+wob*3.)*(8.-dep*7.))*smoothstep(.38,.72,noise(vec2(c.x*6.,c.y*70.)));
     col+=mix(cSun,vec3(.8,.82,.78),uStars)*g*.5;
   }
   float bank=-.41+.07*n1(c.x*1.1+20.)+.03*n1(c.x*5.+4.)-c.x*.03+uPar.y*.05;
   float reed=bank+.11*pow(noise(vec2(c.x*70.+uPar.x*2.,1.)),3.)*step(.5,n1(c.x*3.+2.));
-  if(c.y<reed)col=mix(cHill*.5,cWater*.45,.25);
-  if(c.y<bank)col=mix(cHill*.42,cWater*.5,.35);
+  col=mix(col,mix(cHill*.5,cWater*.45,.25),edge(c.y,reed,fw));
+  col=mix(col,mix(cHill*.42,cWater*.5,.35),edge(c.y,bank,fw));
   return col;}
 vec3 paint(vec2 p,bool live){
-  vec2 bc=vec2(0.),bl=vec2(0.),bo=vec2(0.);float br=0.;bool hit;
+  vec2 bc=vec2(0.),bl=vec2(0.),bo=vec2(0.);float br=0.,sz=0.;bool hit;
   if(live){
-    hit=lay(p,.024,3.,vec2(1.,.42),bc,bl,br,bo);
-    if(!hit)hit=lay(p,.052,9.,vec2(1.1,.72),bc,bl,br,bo);
+    hit=lay(p,.024,3.,vec2(1.,.42),bc,bl,br,bo);sz=.024;
+    if(!hit){hit=lay(p,.052,9.,vec2(1.1,.72),bc,bl,br,bo);sz=.052;}
   }else{
     float code=floor(texture2D(uCells,gl_FragCoord.xy/uRes).r*255.+.5);
     hit=code>0.;
     if(hit){
-      bool fine=code<10.;float k=code-(fine?1.:10.);float sz=fine?.024:.052;
+      bool fine=code<10.;float k=code-(fine?1.:10.);sz=fine?.024:.052;
       vec2 ctr,l,r;
       stroke(p,floor(p/sz)+vec2(mod(k,3.),floor(k/3.))-1.,sz,fine?3.:9.,fine?vec2(1.,.42):vec2(1.1,.72),ctr,l,r);
       bc=ctr;bl=l;br=r.x;
     }
   }
+  // A stroke takes the scene color at its center, so a hard edge passing that one point flipped the whole
+  // stroke in a frame. Softening every edge over half the stroke size fades it in as the edge crosses.
+  if(hit)fw=sz*.5;
   vec3 col=scene(hit?bc:p);
   if(hit){col*=.88+.24*br;col*=1.+.11*bl.y;col+=(noise(vec2(bl.x*2.5,bl.y*13.)+bc*40.)-.5)*.12;}
   return col;}

@@ -15,7 +15,7 @@ per-project case study pages.
 Goal: ship v2's design pixel-faithfully as a real, maintainable, SEO-friendly
 codebase, carrying over every job, project and link from the old site.
 
-Non-goals: redesign, a CMS, a blog, i18n.
+Non-goals: redesign, a CMS, a blog, i18n (i18n since brought in scope by `docs/adr/0001-portuguese-site.md`).
 
 ## Architecture (recommended option, pending D1)
 
