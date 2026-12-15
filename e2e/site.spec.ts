@@ -82,6 +82,74 @@ test("resume renders in both languages, links its PDF, and prints only the sheet
   await expect(page.locator(".sheet")).toBeVisible();
 });
 
+declare global {
+  interface Window {
+    /** The background's latest on-screen frame, read back right after it is drawn. */
+    __paintFrame?: { count: number; pixels: Uint8Array };
+    /** The frame before it, kept by the smoothness test to compare against. */
+    __paintPrevious?: Uint8Array;
+  }
+}
+
+test("background drifts smoothly: strokes fade across scene edges instead of popping", async ({ page }) => {
+  await page.addInitScript(() => {
+    const proto = WebGLRenderingContext.prototype;
+    let offscreen = false;
+    const bind = proto.bindFramebuffer;
+    proto.bindFramebuffer = function (target, framebuffer) {
+      offscreen = framebuffer !== null;
+      return bind.call(this, target, framebuffer);
+    };
+    const draw = proto.drawArrays;
+    proto.drawArrays = function (mode, first, count) {
+      draw.call(this, mode, first, count);
+      if (offscreen) return;
+      // Without preserveDrawingBuffer the frame is only readable in the same task that drew it.
+      const pixels = new Uint8Array(this.drawingBufferWidth * this.drawingBufferHeight * 4);
+      this.readPixels(0, 0, this.drawingBufferWidth, this.drawingBufferHeight, this.RGBA, this.UNSIGNED_BYTE, pixels);
+      window.__paintFrame = { count: (window.__paintFrame?.count ?? 0) + 1, pixels };
+    };
+  });
+  await page.goto("/");
+  await expect(page.locator("#paint.ready")).toBeAttached({ timeout: 60_000 });
+  // Keep the layout, so scene positions stay real, but hide everything drawn over the canvas.
+  await page.addStyleTag({ content: "main *, .nav, footer { visibility: hidden !important }" });
+
+  // Reduced motion (set in the config) makes the painting follow the scroll at once, so each step is settled.
+  // The frame drawn at load is the first one to compare against; scrolling to where the page already is draws nothing.
+  await page.waitForFunction(() => (window.__paintFrame?.count ?? 0) > 0);
+  await page.evaluate(() => {
+    window.__paintPrevious = window.__paintFrame?.pixels;
+  });
+  const popped: number[] = [];
+  for (let y = 20; y <= 1400; y += 20) {
+    const before = await page.evaluate(() => window.__paintFrame?.count ?? 0);
+    await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), y);
+    await page.waitForFunction((count) => (window.__paintFrame?.count ?? 0) > count, before);
+    // Compared in the page: shipping a megabyte frame to the test per step would dominate the run.
+    const share = await page.evaluate(() => {
+      const frame = window.__paintFrame?.pixels;
+      const last = window.__paintPrevious;
+      window.__paintPrevious = frame;
+      if (!frame || !last || last.length !== frame.length) return null;
+      let jumps = 0;
+      for (let i = 0; i < frame.length; i += 4) {
+        const change =
+          Math.abs((frame[i] ?? 0) - (last[i] ?? 0)) + Math.abs((frame[i + 1] ?? 0) - (last[i + 1] ?? 0)) + Math.abs((frame[i + 2] ?? 0) - (last[i + 2] ?? 0));
+        if (change > 90) jumps++;
+      }
+      return jumps / (frame.length / 4);
+    });
+    if (share !== null) popped.push(share);
+  }
+  // A whole stroke flipping color in one 20px step is a pop; a smooth drift changes pixels a little at a time.
+  // Measured on the software renderer CI uses: hard scene edges popped ~0.14% of pixels per step, soft edges
+  // ~0.002%. The limit sits about 7x from each.
+  const average = popped.reduce((sum, share) => sum + share, 0) / popped.length;
+  expect(popped.length).toBeGreaterThan(50);
+  expect(average, "average share of pixels that jumped per 20px of scroll").toBeLessThan(0.0002);
+});
+
 test("no horizontal scroll", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   for (const path of ["/", "/projects", "/projects/posture-guard", "/resume", "/pt/curriculo"]) {
