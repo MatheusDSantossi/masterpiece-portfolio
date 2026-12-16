@@ -1,4 +1,5 @@
 import type { Job } from "@/content/types";
+import { ui } from "@/content/ui";
 import { careerPath } from "@/lib/career";
 import { CareerStroke } from "./CareerStroke";
 
@@ -22,7 +23,7 @@ export function CareerPath({ jobs }: { jobs: readonly Job[] }) {
               <span className="when">{job.period}</span>
               <h3>
                 {job.company}
-                {job.current && <span className="now">Now</span>}
+                {job.current && <span className="now">{ui.en.career.current}</span>}
               </h3>
               <p className="role">{job.role}</p>
               <p className="d">{job.summary}</p>

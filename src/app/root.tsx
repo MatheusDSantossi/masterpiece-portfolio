@@ -6,6 +6,7 @@ import { Nav } from "@/components/Nav";
 import { PaintBackground } from "@/components/PaintBackground";
 import { profile } from "@/content/profile";
 import type { Locale } from "@/content/types";
+import { ui } from "@/content/ui";
 import { HTML_LANG } from "@/lib/i18n";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
@@ -58,7 +59,7 @@ export function RootShell({ locale, children }: { locale: Locale; children: Reac
         <footer>
           <div className="wrap">
             <span>{profile.name} · 2026</span>
-            <span>Breaking walls</span>
+            <span>{ui.en.footer.motto}</span>
           </div>
         </footer>
         <TiltEffect />
