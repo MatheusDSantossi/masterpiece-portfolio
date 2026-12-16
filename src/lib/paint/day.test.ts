@@ -1,5 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { horizonDrift } from "./day";
+import { followScroll, horizonDrift } from "./day";
+
+describe("followScroll", () => {
+  it("eases toward the page scroll when the step is small", () => {
+    expect(followScroll(0, 100, 0.09, 55)).toBeCloseTo(9);
+    expect(followScroll(100, 0, 0.09, 55)).toBeCloseTo(91);
+  });
+
+  it("caps the step after a long jump, in both directions", () => {
+    expect(followScroll(0, 4300, 0.09, 55)).toBe(55);
+    expect(followScroll(4300, 0, 0.09, 55)).toBe(4245);
+  });
+
+  it("glides the whole way at no more than the cap per frame, then settles", () => {
+    let position = 0;
+    let frames = 0;
+    while (Math.abs(4300 - position) > 0.4 && frames < 1000) {
+      const next = followScroll(position, 4300, 0.09, 55);
+      expect(next - position).toBeLessThanOrEqual(55);
+      expect(next).toBeGreaterThan(position);
+      position = next;
+      frames++;
+    }
+    expect(frames).toBeLessThan(1000);
+  });
+
+  it("jumps at once without a cap, as reduced motion does", () => {
+    expect(followScroll(0, 4300, 1, Infinity)).toBe(4300);
+  });
+});
 
 describe("horizonDrift", () => {
   it("keeps v2's range inside a segment", () => {
