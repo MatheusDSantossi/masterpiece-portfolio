@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { blendLight, horizonDrift, sceneLight, type Light } from "@/lib/paint/day";
+import { blendLight, followScroll, horizonDrift, MAX_TRAVEL, sceneLight, type Light } from "@/lib/paint/day";
 import { createPrograms, type Program } from "@/lib/paint/gl";
 import { CELLS_FS, LANDSCAPE_FS } from "@/lib/paint/landscape-shader";
 
@@ -140,7 +140,8 @@ export function PaintBackground() {
     const frame = () => {
       const ease = reduce ? 1 : 0.09;
       const d = [scrollY - sy, tx - px, ty - py, tbx - bx, tby - by] as const;
-      sy += d[0] * ease;
+      // Reduced motion keeps the instant jump: one change, no sweep through the day.
+      sy = followScroll(sy, scrollY, ease, reduce ? Infinity : innerHeight * MAX_TRAVEL);
       px += d[1] * ease;
       py += d[2] * ease;
       bx += d[3] * ease;

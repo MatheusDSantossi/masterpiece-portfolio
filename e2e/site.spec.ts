@@ -1,6 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { resumes } from "../src/content/resume";
 import { projects } from "../src/content/projects";
+import { ui } from "../src/content/ui";
 import { RESUME_ROUTES } from "../src/lib/resume";
 
 test("home renders every section, job and project", async ({ page }) => {
@@ -85,14 +86,20 @@ test("resume renders in both languages, links its PDF, and prints only the sheet
 declare global {
   interface Window {
     /** The background's latest on-screen frame, read back right after it is drawn. */
-    __paintFrame?: { count: number; pixels: Uint8Array };
-    /** The frame before it, kept by the smoothness test to compare against. */
+    __paintFrame?: { count: number; pixels: Uint8Array; at: number };
+    /** The frame before it, kept by the scroll smoothness test to compare against. */
     __paintPrevious?: Uint8Array;
+    /** For each frame drawn, the share of pixels that jumped since the frame before. */
+    __paintPops?: number[];
   }
 }
 
-test("background drifts smoothly: strokes fade across scene edges instead of popping", async ({ page }) => {
-  await page.addInitScript(() => {
+/** Pixels whose summed RGB change exceeds this between two frames count as jumped: a stroke flipping color, not a drift. */
+const JUMP = 90;
+
+/** Reads every on-screen background frame back right after it is drawn and records how much of it jumped. */
+async function probePaint(page: Page) {
+  await page.addInitScript((jump) => {
     const proto = WebGLRenderingContext.prototype;
     let offscreen = false;
     const bind = proto.bindFramebuffer;
@@ -107,9 +114,28 @@ test("background drifts smoothly: strokes fade across scene edges instead of pop
       // Without preserveDrawingBuffer the frame is only readable in the same task that drew it.
       const pixels = new Uint8Array(this.drawingBufferWidth * this.drawingBufferHeight * 4);
       this.readPixels(0, 0, this.drawingBufferWidth, this.drawingBufferHeight, this.RGBA, this.UNSIGNED_BYTE, pixels);
-      window.__paintFrame = { count: (window.__paintFrame?.count ?? 0) + 1, pixels };
+      const last = window.__paintFrame?.pixels;
+      if (last && last.length === pixels.length) {
+        let jumps = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          const change =
+            Math.abs((pixels[i] ?? 0) - (last[i] ?? 0)) + Math.abs((pixels[i + 1] ?? 0) - (last[i + 1] ?? 0)) + Math.abs((pixels[i + 2] ?? 0) - (last[i + 2] ?? 0));
+          if (change > jump) jumps++;
+        }
+        (window.__paintPops ??= []).push(jumps / (pixels.length / 4));
+      }
+      window.__paintFrame = { count: (window.__paintFrame?.count ?? 0) + 1, pixels, at: performance.now() };
     };
-  });
+  }, JUMP);
+}
+
+/** Waits until the background has drawn nothing new for a while: its render loop stops once the painting is at rest. */
+async function waitForPaintRest(page: Page) {
+  await page.waitForFunction(() => performance.now() - (window.__paintFrame?.at ?? 0) > 800, undefined, { timeout: 60_000 });
+}
+
+test("background drifts smoothly: strokes fade across scene edges instead of popping", async ({ page }) => {
+  await probePaint(page);
   await page.goto("/");
   await expect(page.locator("#paint.ready")).toBeAttached({ timeout: 60_000 });
   // Keep the layout, so scene positions stay real, but hide everything drawn over the canvas.
@@ -127,7 +153,7 @@ test("background drifts smoothly: strokes fade across scene edges instead of pop
     await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), y);
     await page.waitForFunction((count) => (window.__paintFrame?.count ?? 0) > count, before);
     // Compared in the page: shipping a megabyte frame to the test per step would dominate the run.
-    const share = await page.evaluate(() => {
+    const share = await page.evaluate((jump) => {
       const frame = window.__paintFrame?.pixels;
       const last = window.__paintPrevious;
       window.__paintPrevious = frame;
@@ -136,10 +162,10 @@ test("background drifts smoothly: strokes fade across scene edges instead of pop
       for (let i = 0; i < frame.length; i += 4) {
         const change =
           Math.abs((frame[i] ?? 0) - (last[i] ?? 0)) + Math.abs((frame[i + 1] ?? 0) - (last[i + 1] ?? 0)) + Math.abs((frame[i + 2] ?? 0) - (last[i + 2] ?? 0));
-        if (change > 90) jumps++;
+        if (change > jump) jumps++;
       }
       return jumps / (frame.length / 4);
-    });
+    }, JUMP);
     if (share !== null) popped.push(share);
   }
   // A whole stroke flipping color in one 20px step is a pop; a smooth drift changes pixels a little at a time.
@@ -148,6 +174,33 @@ test("background drifts smoothly: strokes fade across scene edges instead of pop
   const average = popped.reduce((sum, share) => sum + share, 0) / popped.length;
   expect(popped.length).toBeGreaterThan(50);
   expect(average, "average share of pixels that jumped per 20px of scroll").toBeLessThan(0.0002);
+});
+
+test.describe("with motion", () => {
+  // The config turns motion off; this jump is only a problem when the painting eases after the page.
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("background glides after a nav link jump instead of flickering", async ({ page }) => {
+    await probePaint(page);
+    await page.goto("/");
+    await expect(page.locator("#paint.ready")).toBeAttached({ timeout: 60_000 });
+    await waitForPaintRest(page);
+    await page.evaluate(() => {
+      window.__paintPops = [];
+    });
+
+    // A dispatched click leaves the mouse where it is, so the glass bead does not move and count as change.
+    await page.locator(".nav").getByRole("link", { name: ui.en.nav.contact }).dispatchEvent("click");
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(2000);
+    await waitForPaintRest(page);
+
+    const pops = await page.evaluate(() => window.__paintPops ?? []);
+    // The page lands thousands of pixels away in one frame. Easing alone swept the painting through the day
+    // further than a stroke per frame and strokes flickered for seconds; capped travel glides instead.
+    // Measured on the software renderer CI uses: worst frame 4.7-8.2% uncapped, 0.11-0.20% capped.
+    expect(pops.length, "frames the painting took to follow the jump").toBeGreaterThan(10);
+    expect(Math.max(...pops), "worst frame: share of pixels that jumped").toBeLessThan(0.01);
+  });
 });
 
 test("no horizontal scroll", async ({ page }) => {

@@ -48,6 +48,20 @@ export function blendLight(a: Light, b: Light, t: number): Light {
   };
 }
 
+/**
+ * The furthest the painting's scroll position moves in one frame, as a share of the viewport height.
+ * Easing alone moved it 9% of the remaining distance per frame, so after a jump (a nav link lands up to
+ * thousands of pixels away in one frame) the first frames swept the sun and horizon further than a
+ * stroke and strokes popped for seconds. At 6% the glide stayed clean on an integrated GPU; 3% was no cleaner, only slower.
+ */
+export const MAX_TRAVEL = 0.06;
+
+/** One frame of the painting following the page scroll: eased, then capped at maxStep (Infinity for no cap). */
+export function followScroll(current: number, target: number, ease: number, maxStep: number): number {
+  const step = (target - current) * ease;
+  return current + Math.max(-maxStep, Math.min(maxStep, step));
+}
+
 /** How far the horizon and bank drift between two scene centers, either side of rest. */
 const DRIFT = 0.7;
 
