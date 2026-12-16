@@ -2,14 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Fragment } from "react";
+import { Emphasized } from "@/components/Emphasized";
 import { JsonLd } from "@/components/JsonLd";
 import { ProjectCard } from "@/components/ProjectCard";
 import { ordinal, ProjectFrame } from "@/components/ProjectFrame";
 import { profile } from "@/content/profile";
 import { getProject, projects, relatedProjects } from "@/content/projects";
+import { ui } from "@/content/ui";
 import { absoluteUrl, SITE_URL } from "@/lib/site";
 
 type Props = { params: Promise<{ slug: string }> };
+
+const t = ui.en.caseStudy;
 
 // Unknown slugs render on demand and hit notFound() below. dynamicParams = false would also 404, but
 // with the [...missing] catch-all Next.js then logs an internal NoFallbackError for every unknown slug.
@@ -21,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const project = getProject((await params).slug);
   if (!project) return {};
   return {
-    title: `${project.title} case study`,
+    title: t.metaTitle(project.title),
     description: project.headline,
     alternates: { canonical: `/projects/${project.slug}` },
     openGraph: { title: `${project.title} · ${profile.name}`, description: project.headline, url: `/projects/${project.slug}` },
@@ -53,12 +57,12 @@ export default async function ProjectPage({ params }: Props) {
       />
       <div className="wrap phero" data-scene={index % 4}>
         <Link className="back label" href="/#projects">
-          ← Back to portfolio
+          {ui.en.backToPortfolio}
         </Link>
         <div className="pgrid">
           <div className="pcol">
             <span className="label shadow">
-              Case study · {ordinal(index)} of {ordinal(projects.length - 1)}
+              {t.position(ordinal(index), ordinal(projects.length - 1))}
             </span>
             <h1 className="shadow">{project.title}</h1>
             <p className="say shadow">{project.headline}</p>
@@ -74,7 +78,7 @@ export default async function ProjectPage({ params }: Props) {
                 </a>
               ))}
               <Link className="btn sec" href="/projects">
-                Browse all projects
+                {t.browseAll}
               </Link>
             </div>
           </div>
@@ -87,21 +91,21 @@ export default async function ProjectPage({ params }: Props) {
         <div className="wrap">
           <div className="cards">
             <article className="glass card">
-              <span className="label">What it is</span>
+              <span className="label">{t.whatItIs}</span>
               <p>{project.description}</p>
             </article>
             <article className="glass card">
-              <span className="label">Problem</span>
+              <span className="label">{t.problem}</span>
               <p>{caseStudy.problem}</p>
             </article>
             <article className="glass card">
-              <span className="label">Solution</span>
+              <span className="label">{t.solution}</span>
               <p>{caseStudy.solution}</p>
             </article>
           </div>
           <div className="cards two">
             <article className="glass card">
-              <span className="label">Stack</span>
+              <span className="label">{t.stack}</span>
               <dl className="stack">
                 {caseStudy.stack.map((row) => (
                   <Fragment key={row.label}>
@@ -112,7 +116,7 @@ export default async function ProjectPage({ params }: Props) {
               </dl>
             </article>
             <article className="glass card">
-              <span className="label">Results</span>
+              <span className="label">{t.results}</span>
               <ul className="res">
                 {caseStudy.results.map((result) => (
                   <li key={result}>{result}</li>
@@ -121,9 +125,9 @@ export default async function ProjectPage({ params }: Props) {
             </article>
           </div>
           <div className="head" style={{ marginTop: "clamp(56px,8vw,110px)" }}>
-            <span className="label shadow">Keep looking</span>
+            <span className="label shadow">{t.keepLooking}</span>
             <h2 className="shadow">
-              More <em>from the wall.</em>
+              <Emphasized text={t.more} />
             </h2>
           </div>
           <div className="hubgrid three">

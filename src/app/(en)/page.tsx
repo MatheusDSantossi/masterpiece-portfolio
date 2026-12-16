@@ -4,9 +4,11 @@ import { CareerPath } from "@/components/CareerPath";
 import { ContactForm } from "@/components/ContactForm";
 import { RevealEffect } from "@/components/Effects";
 import { GalleryRing } from "@/components/GalleryRing";
+import { Emphasized } from "@/components/Emphasized";
 import { JsonLd } from "@/components/JsonLd";
 import { capabilities, currentJob, jobs, profile, socials, tools } from "@/content/profile";
 import { projects } from "@/content/projects";
+import { ui } from "@/content/ui";
 import { SITE_URL } from "@/lib/site";
 
 const NUMERALS = ["i.", "ii.", "iii.", "iv.", "v.", "vi."];
@@ -23,6 +25,7 @@ const person = {
 };
 
 export default function HomePage() {
+  const t = ui.en.home;
   return (
     <>
       <JsonLd data={person} />
@@ -30,33 +33,31 @@ export default function HomePage() {
       <div className="wrap hero" data-scene="0">
         <span className="label shadow">{profile.tagline}</span>
         <h1 className="shadow">
-          Software, built <em>in public.</em>
+          <Emphasized text={t.title} />
         </h1>
         <p className="lede shadow">{profile.lede}</p>
         <div className="row">
           <Link className="btn pri" href="#projects">
-            See the work
+            {t.seeWork}
           </Link>
           <Link className="btn sec" href="#contact">
-            Say hello
+            {t.sayHello}
           </Link>
         </div>
         <div className="foot label shadow">
           {currentJob && (
-            <span>
-              Now · {currentJob.role} at {currentJob.company}
-            </span>
+            <span>{t.now(currentJob.role, currentJob.company)}</span>
           )}
-          <span>Scroll and the day moves. Stop and it holds still.</span>
+          <span>{t.scrollHint}</span>
         </div>
       </div>
 
       <section id="about" data-scene="1">
         <div className="wrap">
           <div className="head rv">
-            <span className="label shadow">About</span>
+            <span className="label shadow">{t.about.label}</span>
             <h2 className="shadow">
-              Curious first, <em>then useful.</em>
+              <Emphasized text={t.about.title} />
             </h2>
           </div>
           <div className="about rv">
@@ -108,9 +109,9 @@ export default function HomePage() {
       <section id="work" data-scene="2">
         <div className="wrap">
           <div className="head rv">
-            <span className="label shadow">Experience</span>
+            <span className="label shadow">{t.work.label}</span>
             <h2 className="shadow">
-              Where I&apos;ve <em>worked.</em>
+              <Emphasized text={t.work.title} />
             </h2>
           </div>
           <CareerPath jobs={jobs} />
@@ -120,9 +121,9 @@ export default function HomePage() {
       <section id="projects" data-scene="3">
         <div className="wrap">
           <div className="head rv">
-            <span className="label shadow">Selected projects</span>
+            <span className="label shadow">{t.projects.label}</span>
             <h2 className="shadow">
-              Seven pieces, <em>one wall.</em>
+              <Emphasized text={t.projects.title} />
             </h2>
           </div>
         </div>
@@ -132,9 +133,9 @@ export default function HomePage() {
       <section id="contact" data-scene="4">
         <div className="wrap contact">
           <div className="rv">
-            <span className="label shadow">Contact</span>
+            <span className="label shadow">{t.contact.label}</span>
             <h2 className="shadow mt">
-              Let&apos;s build <em>something good.</em>
+              <Emphasized text={t.contact.title} />
             </h2>
             <div className="soc">
               {socials.map((social) => (

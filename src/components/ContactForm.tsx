@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { ui } from "@/content/ui";
 import { contactSchema, type ContactResponse } from "@/lib/contact";
+
+const t = ui.en.contactForm;
 
 type Status = { kind: "idle" } | { kind: "sending" } | { kind: "sent" } | { kind: "error"; message: string };
 
@@ -18,7 +21,7 @@ export function ContactForm() {
     const data = Object.fromEntries(new FormData(form));
     const parsed = contactSchema.safeParse(data);
     if (!parsed.success) {
-      setStatus({ kind: "error", message: parsed.error.issues[0]?.message ?? "Check the form and try again." });
+      setStatus({ kind: "error", message: parsed.error.issues[0]?.message ?? t.invalid });
       return;
     }
 
@@ -34,36 +37,36 @@ export function ContactForm() {
         form.reset();
         setStatus({ kind: "sent" });
       } else {
-        setStatus({ kind: "error", message: isContactResponse(body) && !body.ok ? body.error : "Something went wrong." });
+        setStatus({ kind: "error", message: isContactResponse(body) && !body.ok ? body.error : t.unexpectedResponse });
       }
     } catch {
-      setStatus({ kind: "error", message: "Couldn't reach the server. Check your connection and try again." });
+      setStatus({ kind: "error", message: t.unreachable });
     }
   }
 
   const message =
-    status.kind === "sent" ? "Thanks. Your message is on its way, and I'll reply soon." : status.kind === "error" ? status.message : "";
+    status.kind === "sent" ? t.sent : status.kind === "error" ? status.message : "";
 
   return (
     <form className="glass rv" onSubmit={onSubmit} noValidate>
       <label htmlFor="f-name">
-        Name
+        {t.name}
         <input id="f-name" name="name" required autoComplete="name" maxLength={100} />
       </label>
       <label htmlFor="f-mail">
-        Email
+        {t.email}
         <input id="f-mail" name="email" type="email" required autoComplete="email" maxLength={200} />
       </label>
       <label htmlFor="f-msg">
-        Your message
+        {t.message}
         <textarea id="f-msg" name="message" rows={5} required maxLength={5000} />
       </label>
       <label className="hp" aria-hidden="true">
-        Website
+        {t.honeypot}
         <input name="website" tabIndex={-1} autoComplete="off" />
       </label>
       <button className="btn pri" type="submit" disabled={status.kind === "sending"}>
-        {status.kind === "sending" ? "Sending…" : "Send message"}
+        {status.kind === "sending" ? t.sending : t.send}
       </button>
       <p id="sent" role="status" className={status.kind === "error" ? "err" : undefined}>
         {message}

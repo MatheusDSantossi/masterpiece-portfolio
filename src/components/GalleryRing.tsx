@@ -4,8 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Project } from "@/content/types";
+import { ui } from "@/content/ui";
 import { ProjectArt } from "./ProjectArt";
 import { ordinal } from "./ProjectFrame";
+
+const t = ui.en.gallery;
 
 /** Project canvases hung on a 3D ring. Drag, arrow buttons or arrow keys rotate it; the front canvas opens its case study. */
 export function GalleryRing({ projects }: { projects: Project[] }) {
@@ -138,7 +141,7 @@ export function GalleryRing({ projects }: { projects: Project[] }) {
         ref={stageRef}
         tabIndex={0}
         role="group"
-        aria-label="Project gallery. Drag, or use the arrow keys."
+        aria-label={t.label}
         onKeyDown={onKeyDown}
       >
         <div className="ring" ref={ringRef}>
@@ -152,7 +155,7 @@ export function GalleryRing({ projects }: { projects: Project[] }) {
                 ref={(el) => {
                   cardRefs.current[i] = el;
                 }}
-                aria-label={`Show ${project.title}`}
+                aria-label={t.show(project.title)}
                 onClick={() => onCardClick(i)}
                 style={{ background: `linear-gradient(170deg,${dark},${light} 60%,${mid})` }}
               >
@@ -168,13 +171,13 @@ export function GalleryRing({ projects }: { projects: Project[] }) {
       </div>
       <div className="wrap">
         <div className="ctrl">
-          <button type="button" aria-label="Previous project" onClick={() => stepRef.current(-1)}>
+          <button type="button" aria-label={t.previous} onClick={() => stepRef.current(-1)}>
             ←
           </button>
           <span>
             {ordinal(selected)} / {ordinal(count - 1)}
           </span>
-          <button type="button" aria-label="Next project" onClick={() => stepRef.current(1)}>
+          <button type="button" aria-label={t.next} onClick={() => stepRef.current(1)}>
             →
           </button>
         </div>
@@ -191,7 +194,7 @@ export function GalleryRing({ projects }: { projects: Project[] }) {
             </div>
             <div className="btns">
               <Link className="btn pri sm" href={`/projects/${current.slug}`}>
-                Case study
+                {t.caseStudy}
               </Link>
               {current.links.map((link) => (
                 <a key={link.href} className="btn sec sm" href={link.href} target="_blank" rel="noreferrer">
@@ -203,7 +206,7 @@ export function GalleryRing({ projects }: { projects: Project[] }) {
         )}
         <p className="center">
           <Link className="btn sec" href="/projects">
-            View all projects
+            {t.viewAll}
           </Link>
         </p>
       </div>

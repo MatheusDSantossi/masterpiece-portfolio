@@ -4,12 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { profile } from "@/content/profile";
+import { ui } from "@/content/ui";
 import { LogoMark } from "./LogoMark";
 
 const SECTIONS = [
-  { id: "about", label: "About" },
-  { id: "work", label: "Work" },
-  { id: "projects", label: "Projects" },
+  { id: "about", label: ui.en.nav.about },
+  { id: "work", label: ui.en.nav.work },
+  { id: "projects", label: ui.en.nav.projects },
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
@@ -50,10 +51,10 @@ export function Nav() {
         </Link>
       ))}
       <Link className={`l${pathname === "/resume" || pathname === "/pt/curriculo" ? " on" : ""}`} href="/resume">
-        Résumé
+        {ui.en.nav.resume}
       </Link>
       <Link className="btn pri sm" href="/#contact">
-        Get in touch
+        {ui.en.nav.contact}
       </Link>
     </header>
   );
