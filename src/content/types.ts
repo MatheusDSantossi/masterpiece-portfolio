@@ -28,6 +28,49 @@ export type ArtDirection = {
   exposure: number;
 };
 
+/** What a project link points at; its label comes from the language's link labels. */
+export type LinkKind = "demo" | "source" | "landingSource" | "download";
+
+/**
+ * Everything about a project that is the same in every language. Tech tags and the stack table stay in
+ * English on every page (docs/adr/0001-portuguese-site.md).
+ */
+export type ProjectShared = {
+  tags: string[];
+  links: { kind: LinkKind; href: string }[];
+  palette: Palette;
+  screenshot: string;
+  art: ArtDirection;
+  stack: StackRow[];
+  /** ISO date of the last meaningful content change, for the sitemap. */
+  updatedAt: string;
+};
+
+/** A project's words in one language. */
+export type ProjectText = {
+  title: string;
+  /** One line, shown under the title on the hub and as the case study lede. */
+  headline: string;
+  description: string;
+  problem: string;
+  solution: string;
+  results: string[];
+};
+
+/** The profile's words in one language. Name, email and website are the same everywhere. */
+export type ProfileText = {
+  role: string;
+  tagline: string;
+  lede: string;
+  description: string;
+  /** Rendered as before + <em>emphasis</em> + after. */
+  aboutQuote: { before: string; emphasis: string; after: string };
+  about: string[];
+  university: string;
+  capabilities: Capability[];
+};
+
+/** A project as pages use it: shared fields and one language's text, put together. */
 export type Project = {
   slug: string;
   title: string;

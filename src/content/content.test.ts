@@ -4,7 +4,42 @@ import { describe, expect, it } from "vitest";
 import { paintingPath } from "@/lib/paint/art-layout";
 import { jobs, socials, tools } from "./profile";
 import { resumes } from "./resume";
-import { getProject, projects, relatedProjects } from "./projects";
+import { getProject, projects, relatedProjects, type ProjectSlug } from "./projects";
+import type { ProfileText, ProjectText } from "./types";
+
+describe("content split into shared fields and per-language text", () => {
+  const sample: ProjectText = { title: "Plai", headline: "h", description: "d", problem: "p", solution: "s", results: ["r"] };
+
+  it("rejects a language that is missing a project", () => {
+    // @ts-expect-error: six projects have no text, which must fail the type check.
+    const partial: Record<ProjectSlug, ProjectText> = { plai: sample };
+    expect(Object.keys(partial)).toHaveLength(1);
+  });
+
+  it("rejects project text for a slug that does not exist", () => {
+    const extra: Partial<Record<ProjectSlug, ProjectText>> = {
+      plai: sample,
+      // @ts-expect-error: there is no "blog" project, which must fail the type check.
+      blog: sample,
+    };
+    expect(extra).toHaveProperty("blog");
+  });
+
+  it("rejects profile text with a missing field", () => {
+    // @ts-expect-error: capabilities is missing, which must fail the type check.
+    const text: ProfileText = { role: "r", tagline: "t", lede: "l", description: "d", aboutQuote: { before: "", emphasis: "", after: "" }, about: [], university: "u" };
+    expect(text).not.toHaveProperty("capabilities");
+  });
+
+  it("gives every project its words and every link a label", () => {
+    for (const project of projects) {
+      for (const field of [project.title, project.headline, project.description, project.caseStudy.problem, project.caseStudy.solution]) {
+        expect(field.trim(), project.slug).not.toBe("");
+      }
+      for (const link of project.links) expect(link.label.trim(), `${project.slug} ${link.href}`).not.toBe("");
+    }
+  });
+});
 
 describe("projects", () => {
   it("has unique, url-safe slugs", () => {
