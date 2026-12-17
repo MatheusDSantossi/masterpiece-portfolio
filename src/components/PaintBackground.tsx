@@ -4,19 +4,23 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { blendLight, followScroll, horizonDrift, MAX_TRAVEL, sceneLight, type Light } from "@/lib/paint/day";
 import { createPrograms, type Program } from "@/lib/paint/gl";
-import { CELLS_FS, LANDSCAPE_FS } from "@/lib/paint/landscape-shader";
+import { CELLS_FS, COLORS_FS, LANDSCAPE_FS, strokeGrid, type StrokeGrid } from "@/lib/paint/landscape-shader";
 
 /**
  * The painted landscape behind every page. It is still at rest: scrolling moves it
  * through the day (each [data-scene] section names a time of day) and the cursor
  * moves the light and a glass bead. The render loop stops when nothing changes.
- * Which stroke covers each pixel is baked into a texture whenever the canvas changes size,
- * so a frame only shades the strokes (see landscape-shader.ts).
+ * Which stroke covers each pixel is baked into a texture whenever the canvas changes size, and each
+ * frame shades every stroke once into a small texture before painting the pixels (see landscape-shader.ts).
  */
 const MIN_QUALITY = 0.6;
 const SEED = 3.1;
-/** GPU time one full-scale frame may take before the render scale is lowered, in ms. */
-const FRAME_BUDGET = 12;
+/**
+ * GPU time one full-scale frame of the painting may take before the render scale is lowered, in ms.
+ * Calibration times the canvas alone, but the glass panels blur it again every frame it changes
+ * (about 5ms on an Intel UHD 620 at 1680x900), so the painting gets about half of the 16.7ms frame.
+ */
+const FRAME_BUDGET = 8;
 const CALIBRATION_FRAMES = 3;
 
 export function PaintBackground() {
@@ -30,8 +34,12 @@ export function PaintBackground() {
     // Until the shaders have compiled, the gradient behind the canvas stands in for the painting.
     let landscape: Program | null = null;
     let cells: Program | null = null;
+    let colors: Program | null = null;
     let cellTexture: WebGLTexture | null = null;
     let cellBuffer: WebGLFramebuffer | null = null;
+    let colorTexture: WebGLTexture | null = null;
+    let colorBuffer: WebGLFramebuffer | null = null;
+    let grid: StrokeGrid = strokeGrid(1);
     let cellsStale = true;
     let disposed = false;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -79,10 +87,17 @@ export function PaintBackground() {
       return { ...blendLight(sceneLight(Number(a.dataset.scene)), sceneLight(Number(b.dataset.scene)), e), drift: horizonDrift(i, e) };
     };
 
-    /** Finds each pixel's stroke for the current canvas size. Costs about one frame of the old shader. */
+    /** Finds each pixel's stroke for the current canvas size, and sizes the stroke colors to the strokes it can show. */
     const bakeCells = () => {
       if (!cells || !landscape) return;
       const { gl } = cells;
+      grid = strokeGrid(canvas.width / canvas.height);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, colorTexture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, grid.width, grid.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, colorBuffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colorTexture, 0);
+      gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, cellTexture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, canvas.width, canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, cellBuffer);
@@ -97,23 +112,37 @@ export function PaintBackground() {
     };
 
     const render = () => {
-      if (!landscape) return;
+      if (!landscape || !colors) return;
       if (cellsStale) bakeCells();
-      const { gl, uniform } = landscape;
+      const { gl } = landscape;
       const s = currentLight();
-      gl.uniform2f(uniform("uRes"), canvas.width, canvas.height);
-      gl.uniform2f(uniform("uMouse"), bx * dpr, (innerHeight - by) * dpr);
-      gl.uniform2f(uniform("uPar"), px, py * 0.6 + s.drift);
-      gl.uniform2f(uniform("uSun"), s.sp[0], s.sp[1]);
-      gl.uniform1f(uniform("uBead"), innerWidth < 640 ? 0 : 0.105);
-      gl.uniform1f(uniform("uSeed"), SEED);
-      gl.uniform1f(uniform("uDim"), s.dim);
-      gl.uniform1f(uniform("uStars"), s.stars);
-      gl.uniform3fv(uniform("cTop"), s.top);
-      gl.uniform3fv(uniform("cLow"), s.low);
-      gl.uniform3fv(uniform("cSun"), s.sun);
-      gl.uniform3fv(uniform("cHill"), s.hill);
-      gl.uniform3fv(uniform("cWater"), s.water);
+
+      // Every stroke's scene color, one texel each.
+      gl.bindFramebuffer(gl.FRAMEBUFFER, colorBuffer);
+      colors.use();
+      const c = colors.uniform;
+      gl.uniform4f(c("uGrid"), grid.fineX, grid.fineY, grid.broadX, grid.broadY);
+      gl.uniform2f(c("uPar"), px, py * 0.6 + s.drift);
+      gl.uniform2f(c("uSun"), s.sp[0], s.sp[1]);
+      gl.uniform1f(c("uSeed"), SEED);
+      gl.uniform1f(c("uStars"), s.stars);
+      gl.uniform3fv(c("cTop"), s.top);
+      gl.uniform3fv(c("cLow"), s.low);
+      gl.uniform3fv(c("cSun"), s.sun);
+      gl.uniform3fv(c("cHill"), s.hill);
+      gl.uniform3fv(c("cWater"), s.water);
+      colors.draw(grid.width, grid.height);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+      landscape.use();
+      const u = landscape.uniform;
+      gl.uniform2f(u("uRes"), canvas.width, canvas.height);
+      gl.uniform4f(u("uGrid"), grid.fineX, grid.fineY, grid.broadX, grid.broadY);
+      gl.uniform2f(u("uColorsRes"), grid.width, grid.height);
+      gl.uniform2f(u("uMouse"), bx * dpr, (innerHeight - by) * dpr);
+      gl.uniform1f(u("uBead"), innerWidth < 640 ? 0 : 0.105);
+      gl.uniform1f(u("uSeed"), SEED);
+      gl.uniform1f(u("uDim"), s.dim);
       landscape.draw(canvas.width, canvas.height);
     };
 
@@ -190,22 +219,33 @@ export function PaintBackground() {
 
     collectScenes();
     resize();
-    createPrograms(canvas, [CELLS_FS, LANDSCAPE_FS]).then((ready) => {
-      const [cellsReady, landscapeReady] = ready ?? [];
-      if (disposed || !cellsReady || !landscapeReady) return;
+    createPrograms(canvas, [CELLS_FS, COLORS_FS, LANDSCAPE_FS]).then((ready) => {
+      const [cellsReady, colorsReady, landscapeReady] = ready ?? [];
+      if (disposed || !cellsReady || !colorsReady || !landscapeReady) return;
       const { gl } = landscapeReady;
-      cellTexture = gl.createTexture();
+      const exactTexture = () => {
+        const texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        // Codes and stroke colors must come back exactly, so no filtering between texels.
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        return texture;
+      };
+      // Stroke colors live on texture unit 1 and cell codes on unit 0, which stays active.
+      gl.activeTexture(gl.TEXTURE1);
+      colorTexture = exactTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      cellTexture = exactTexture();
       cellBuffer = gl.createFramebuffer();
-      gl.bindTexture(gl.TEXTURE_2D, cellTexture);
-      // Codes must come back exactly, so no filtering between texels.
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      colorBuffer = gl.createFramebuffer();
       cells = cellsReady;
+      colors = colorsReady;
       landscape = landscapeReady;
       landscape.use();
       gl.uniform1i(landscape.uniform("uCells"), 0);
+      gl.uniform1i(landscape.uniform("uColors"), 1);
       calibrate(gl);
       render();
       canvas.classList.add("ready");
