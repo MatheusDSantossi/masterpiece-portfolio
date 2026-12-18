@@ -1,5 +1,46 @@
 import { describe, expect, it } from "vitest";
-import { followScroll, horizonDrift } from "./day";
+import { FRAME_MS, MIN_QUALITY, followScroll, frameEase, horizonDrift, renderScale } from "./day";
+
+describe("frameEase", () => {
+  it("keeps the per-frame ease at 60 fps", () => {
+    expect(frameEase(0.09, FRAME_MS)).toBeCloseTo(0.09);
+  });
+
+  it("covers the same share of the distance per second at any frame rate", () => {
+    // One 100ms frame must close as much of the gap as six 16.7ms frames do.
+    const atSixty = 1 - (1 - 0.09) ** 6;
+    expect(frameEase(0.09, FRAME_MS * 6)).toBeCloseTo(atSixty);
+    // Two frames at 120 fps close what one frame at 60 fps does.
+    const half = frameEase(0.09, FRAME_MS / 2);
+    expect(1 - (1 - half) ** 2).toBeCloseTo(0.09);
+  });
+
+  it("does not leap after a long pause, such as a background tab", () => {
+    expect(frameEase(0.09, 5000)).toBeCloseTo(frameEase(0.09, 100));
+  });
+
+  it("stays instant for reduced motion", () => {
+    expect(frameEase(1, 3)).toBe(1);
+    expect(frameEase(1, 300)).toBe(1);
+  });
+});
+
+describe("renderScale", () => {
+  it("draws at full scale when a full frame fits the budget", () => {
+    expect(renderScale(8)).toEqual({ quality: 1, still: false });
+  });
+
+  it("lowers the scale so a frame fits the budget", () => {
+    const { quality, still } = renderScale(24);
+    expect(still).toBe(false);
+    expect(quality).toBeGreaterThanOrEqual(MIN_QUALITY);
+    expect(quality).toBeLessThan(1);
+  });
+
+  it("goes still when even the lowest scale is far over budget, as a software renderer is", () => {
+    expect(renderScale(400)).toEqual({ quality: MIN_QUALITY, still: true });
+  });
+});
 
 describe("followScroll", () => {
   it("eases toward the page scroll when the step is small", () => {

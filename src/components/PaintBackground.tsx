@@ -2,7 +2,16 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { blendLight, followScroll, horizonDrift, MAX_TRAVEL, sceneLight, type Light } from "@/lib/paint/day";
+import {
+  blendLight,
+  followScroll,
+  FRAME_BUDGET,
+  horizonDrift,
+  MAX_TRAVEL,
+  MIN_QUALITY,
+  sceneLight,
+  type Light,
+} from "@/lib/paint/day";
 import { createPrograms, type Program } from "@/lib/paint/gl";
 import { CELLS_FS, COLORS_FS, LANDSCAPE_FS, strokeGrid, type StrokeGrid } from "@/lib/paint/landscape-shader";
 
@@ -13,14 +22,7 @@ import { CELLS_FS, COLORS_FS, LANDSCAPE_FS, strokeGrid, type StrokeGrid } from "
  * Which stroke covers each pixel is baked into a texture whenever the canvas changes size, and each
  * frame shades every stroke once into a small texture before painting the pixels (see landscape-shader.ts).
  */
-const MIN_QUALITY = 0.6;
 const SEED = 3.1;
-/**
- * GPU time one full-scale frame of the painting may take before the render scale is lowered, in ms.
- * Calibration times the canvas alone, but the glass panels blur it again every frame it changes
- * (about 5ms on an Intel UHD 620 at 1680x900), so the painting gets about half of the 16.7ms frame.
- */
-const FRAME_BUDGET = 8;
 const CALIBRATION_FRAMES = 3;
 
 export function PaintBackground() {
