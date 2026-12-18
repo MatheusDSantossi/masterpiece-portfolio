@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { followScroll, horizonDrift } from "./day";
+import { MIN_QUALITY, followScroll, horizonDrift, renderScale } from "./day";
+
+describe("renderScale", () => {
+  it("draws at full scale when a full frame fits the budget", () => {
+    expect(renderScale(8)).toEqual({ quality: 1, still: false });
+  });
+
+  it("lowers the scale so a frame fits the budget", () => {
+    const { quality, still } = renderScale(24);
+    expect(still).toBe(false);
+    expect(quality).toBeGreaterThanOrEqual(MIN_QUALITY);
+    expect(quality).toBeLessThan(1);
+  });
+
+  it("goes still when even the lowest scale is far over budget, as a software renderer is", () => {
+    expect(renderScale(400)).toEqual({ quality: MIN_QUALITY, still: true });
+  });
+});
 
 describe("followScroll", () => {
   it("eases toward the page scroll when the step is small", () => {

@@ -56,6 +56,29 @@ export function blendLight(a: Light, b: Light, t: number): Light {
  */
 export const MAX_TRAVEL = 0.06;
 
+/**
+ * GPU time one full-scale frame of the painting may take before the render scale is lowered, in ms.
+ * Calibration times the canvas alone, but the glass panels blur it again every frame it changes
+ * (about 5ms on an Intel UHD 620 at 1680x900), so the painting gets about half of the 16.7ms frame.
+ */
+export const FRAME_BUDGET = 8;
+/** The lowest render scale. The painting is soft, so fewer pixels barely show; below this the grain does. */
+export const MIN_QUALITY = 0.6;
+/** How far over budget a frame at MIN_QUALITY may run before the painting stops following the cursor. */
+const STILL_OVER = 2;
+
+/**
+ * The render scale for a full-scale frame that took `elapsed` ms, and whether the painting should stay still.
+ * Cost grows with the pixel count, the square of the scale. A renderer that cannot come near the budget even at
+ * MIN_QUALITY (WebGL in software, when the browser has no GPU) drew a few frames a second and queued another one
+ * on every mouse move; still, it draws only when scrolling changes the light.
+ */
+export function renderScale(elapsed: number): { quality: number; still: boolean } {
+  const fit = Math.sqrt(FRAME_BUDGET / Math.max(elapsed, 0.001));
+  if (fit * fit * STILL_OVER < MIN_QUALITY * MIN_QUALITY) return { quality: MIN_QUALITY, still: true };
+  return { quality: Math.min(1, Math.max(MIN_QUALITY, fit)), still: false };
+}
+
 /** One frame of the painting following the page scroll: eased, then capped at maxStep (Infinity for no cap). */
 export function followScroll(current: number, target: number, ease: number, maxStep: number): number {
   const step = (target - current) * ease;
