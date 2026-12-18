@@ -56,6 +56,20 @@ export function blendLight(a: Light, b: Light, t: number): Light {
  */
 export const MAX_TRAVEL = 0.06;
 
+/** One frame at 60 fps, in ms: the frame every per-frame constant here was tuned at. */
+export const FRAME_MS = 1000 / 60;
+/** The longest frame easing accounts for, in ms. Beyond it (a background tab, a stall) motion resumes instead of leaping. */
+const MAX_FRAME_MS = 100;
+
+/**
+ * The share of the remaining distance to cover in a frame that took `elapsed` ms, for an ease tuned per 60 fps frame.
+ * Easing a fixed share per frame tied the speed to the frame rate: at 6 fps, as on a software renderer, the bead
+ * needed ten times longer to reach the cursor and trailed it across the page.
+ */
+export function frameEase(ease: number, elapsed: number): number {
+  return 1 - (1 - ease) ** (Math.min(Math.max(elapsed, 0), MAX_FRAME_MS) / FRAME_MS);
+}
+
 /**
  * GPU time one full-scale frame of the painting may take before the render scale is lowered, in ms.
  * Calibration times the canvas alone, but the glass panels blur it again every frame it changes
