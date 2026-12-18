@@ -71,6 +71,20 @@ export function frameEase(ease: number, elapsed: number): number {
 }
 
 /**
+ * How many 60 fps frames a frame `interval` ms after the last one stands for: at least one, at most MAX_FRAME_MS.
+ * Rounded to whole frames, so vsync jitter at 60 Hz and every frame at 120 or 144 Hz count as one and move exactly
+ * as they did per frame; only a slow frame catches up.
+ */
+export function framesIn(interval: number): number {
+  return Math.min(Math.max(Math.round(interval / FRAME_MS), 1), Math.round(MAX_FRAME_MS / FRAME_MS));
+}
+
+/** The time a frame `interval` ms after the last one stands for, in ms, for frameEase. */
+export function frameElapsed(interval: number): number {
+  return framesIn(interval) * FRAME_MS;
+}
+
+/**
  * GPU time one full-scale frame of the painting may take before the render scale is lowered, in ms.
  * Calibration times the canvas alone, but the glass panels blur it again every frame it changes
  * (about 5ms on an Intel UHD 620 at 1680x900), so the painting gets about half of the 16.7ms frame.
@@ -91,6 +105,26 @@ export function renderScale(elapsed: number): { quality: number; still: boolean 
   const fit = Math.sqrt(FRAME_BUDGET / Math.max(elapsed, 0.001));
   if (fit * fit * STILL_OVER < MIN_QUALITY * MIN_QUALITY) return { quality: MIN_QUALITY, still: true };
   return { quality: Math.min(1, Math.max(MIN_QUALITY, fit)), still: false };
+}
+
+/** Frames, in a row, judgeStill looks back over. */
+export const JUDGE_FRAMES = 8;
+/** Frames slower than this, in ms, are too slow to follow the cursor: easing stops catching up past MAX_FRAME_MS. */
+const SLOW_FRAME_MS = MAX_FRAME_MS;
+/** Frames faster than this, in ms (20 fps), are fast enough to follow it again. */
+const FAST_FRAME_MS = 50;
+
+/**
+ * Whether the painting should stay still, given whether it is now and the intervals between its latest frames, in ms.
+ * Calibration judges from a few frames at load, when other work can make a fast renderer look slow, so the verdict
+ * keeps being checked against real frames: it goes still only when every one of the last JUDGE_FRAMES was slow, and
+ * back only when every one was fast. Between the two it holds, so a renderer near the line does not flip back and forth.
+ */
+export function judgeStill(still: boolean, intervals: readonly number[]): boolean {
+  if (intervals.length < JUDGE_FRAMES) return still;
+  const recent = intervals.slice(-JUDGE_FRAMES);
+  if (still) return !recent.every((interval) => interval < FAST_FRAME_MS);
+  return recent.every((interval) => interval > SLOW_FRAME_MS);
 }
 
 /** One frame of the painting following the page scroll: eased, then capped at maxStep (Infinity for no cap). */

@@ -1,5 +1,85 @@
 import { describe, expect, it } from "vitest";
-import { FRAME_MS, MIN_QUALITY, followScroll, frameEase, horizonDrift, renderScale } from "./day";
+import {
+  FRAME_MS,
+  JUDGE_FRAMES,
+  MIN_QUALITY,
+  followScroll,
+  frameEase,
+  frameElapsed,
+  framesIn,
+  horizonDrift,
+  judgeStill,
+  renderScale,
+} from "./day";
+
+describe("framesIn", () => {
+  it("counts one frame at 60 fps, through vsync jitter", () => {
+    expect(framesIn(FRAME_MS)).toBe(1);
+    expect(framesIn(16.2)).toBe(1);
+    expect(framesIn(17.3)).toBe(1);
+  });
+
+  it("counts one frame at 120 and 144 Hz, so faster screens move exactly as before", () => {
+    expect(framesIn(1000 / 120)).toBe(1);
+    expect(framesIn(1000 / 144)).toBe(1);
+  });
+
+  it("counts the 60 fps frames a slow frame stands for", () => {
+    expect(framesIn(FRAME_MS * 2)).toBe(2);
+    expect(framesIn(50)).toBe(3);
+  });
+
+  it("stops at 100ms, so motion resumes after a stall instead of leaping", () => {
+    expect(framesIn(300)).toBe(6);
+    expect(framesIn(5000)).toBe(6);
+  });
+});
+
+describe("frameElapsed", () => {
+  it("is the time of the 60 fps frames a frame stands for", () => {
+    expect(frameElapsed(1000 / 144)).toBeCloseTo(FRAME_MS);
+    expect(frameElapsed(17.3)).toBeCloseTo(FRAME_MS);
+    expect(frameElapsed(300)).toBeCloseTo(FRAME_MS * 6);
+  });
+
+  it("keeps the per-frame ease at 60 fps and above", () => {
+    expect(frameEase(0.09, frameElapsed(1000 / 144))).toBeCloseTo(0.09);
+    expect(frameEase(0.09, frameElapsed(17.3))).toBeCloseTo(0.09);
+  });
+});
+
+describe("judgeStill", () => {
+  const frames = (ms: number, count = JUDGE_FRAMES) => Array.from({ length: count }, () => ms);
+
+  it("keeps the current verdict until it has seen enough frames", () => {
+    expect(judgeStill(false, frames(400, JUDGE_FRAMES - 1))).toBe(false);
+    expect(judgeStill(true, frames(5, JUDGE_FRAMES - 1))).toBe(true);
+  });
+
+  it("goes still when every recent frame is slow, as on a software renderer", () => {
+    expect(judgeStill(false, frames(300))).toBe(true);
+  });
+
+  it("stays animated through a few long frames, such as a busy moment at load", () => {
+    expect(judgeStill(false, [...frames(FRAME_MS, 1), ...frames(400, JUDGE_FRAMES - 1)])).toBe(false);
+    expect(judgeStill(false, frames(FRAME_MS))).toBe(false);
+  });
+
+  it("goes back to the full animation once frames are fast again", () => {
+    expect(judgeStill(true, frames(FRAME_MS))).toBe(false);
+    expect(judgeStill(true, [...frames(300, 1), ...frames(FRAME_MS, JUDGE_FRAMES - 1)])).toBe(true);
+  });
+
+  it("judges only the latest frames", () => {
+    expect(judgeStill(true, [...frames(300), ...frames(FRAME_MS)])).toBe(false);
+    expect(judgeStill(false, [...frames(FRAME_MS), ...frames(300)])).toBe(true);
+  });
+
+  it("keeps either verdict for frames between fast and slow, so it does not flip back and forth", () => {
+    expect(judgeStill(false, frames(70))).toBe(false);
+    expect(judgeStill(true, frames(70))).toBe(true);
+  });
+});
 
 describe("frameEase", () => {
   it("keeps the per-frame ease at 60 fps", () => {
@@ -64,6 +144,12 @@ describe("followScroll", () => {
       frames++;
     }
     expect(frames).toBeLessThan(1000);
+  });
+
+  it("travels as far in a slow frame as in the 60 fps frames it stands for, and no further", () => {
+    const slow = 100;
+    const step = followScroll(0, 4300, frameEase(0.09, frameElapsed(slow)), 55 * framesIn(slow));
+    expect(step).toBe(55 * 6);
   });
 
   it("jumps at once without a cap, as reduced motion does", () => {
