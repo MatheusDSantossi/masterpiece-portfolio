@@ -79,9 +79,38 @@ export function framesIn(interval: number): number {
   return Math.min(Math.max(Math.round(interval / FRAME_MS), 1), Math.round(MAX_FRAME_MS / FRAME_MS));
 }
 
+/**
+ * Frames, in a row, the renderer is judged over: whether to catch up (steadyInterval) and whether to stay still (judgeStill).
+ * A nav link jump stalls even a fast renderer for 6 to 7 frames in a row (100-470ms each on an Intel UHD 620 at 60 fps).
+ */
+export const JUDGE_FRAMES = 12;
+
+/**
+ * The interval to catch up by, given the intervals between the latest frames in ms: the fastest of the last JUDGE_FRAMES,
+ * or 0 until there are that many. Catching up on a fast renderer's stalls made the glide after a nav link jump take
+ * longer steps than it did at 60 fps, so only a renderer slow on every frame catches up. A still painting has already
+ * been judged slow, so it catches up by its latest frame from the start.
+ */
+export function steadyInterval(intervals: readonly number[], still = false): number {
+  if (still) return intervals.at(-1) ?? 0;
+  return intervals.length < JUDGE_FRAMES ? 0 : Math.min(...intervals.slice(-JUDGE_FRAMES));
+}
+
 /** The time a frame `interval` ms after the last one stands for, in ms, for frameEase. */
 export function frameElapsed(interval: number): number {
   return framesIn(interval) * FRAME_MS;
+}
+
+/** The most MAX_TRAVEL steps one slow frame may take. */
+const MAX_TRAVEL_FRAMES = 2;
+
+/**
+ * How many MAX_TRAVEL steps the painting's scroll may take in a frame `interval` ms after the last one.
+ * Travelling all the 60 fps frames a slow frame stands for flipped up to 5% of the strokes at once on a software
+ * renderer; twice the step keeps a glide within the 1% the nav link test allows.
+ */
+export function travelFrames(interval: number): number {
+  return Math.min(framesIn(interval), MAX_TRAVEL_FRAMES);
 }
 
 /**
@@ -107,8 +136,6 @@ export function renderScale(elapsed: number): { quality: number; still: boolean 
   return { quality: Math.min(1, Math.max(MIN_QUALITY, fit)), still: false };
 }
 
-/** Frames, in a row, judgeStill looks back over. */
-export const JUDGE_FRAMES = 8;
 /** Frames slower than this, in ms, are too slow to follow the cursor: easing stops catching up past MAX_FRAME_MS. */
 const SLOW_FRAME_MS = MAX_FRAME_MS;
 /** Frames faster than this, in ms (20 fps), are fast enough to follow it again. */

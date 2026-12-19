@@ -10,6 +10,8 @@ import {
   horizonDrift,
   judgeStill,
   renderScale,
+  steadyInterval,
+  travelFrames,
 } from "./day";
 
 describe("framesIn", () => {
@@ -45,6 +47,50 @@ describe("frameElapsed", () => {
   it("keeps the per-frame ease at 60 fps and above", () => {
     expect(frameEase(0.09, frameElapsed(1000 / 144))).toBeCloseTo(0.09);
     expect(frameEase(0.09, frameElapsed(17.3))).toBeCloseTo(0.09);
+  });
+});
+
+describe("steadyInterval", () => {
+  const frames = (ms: number, count = JUDGE_FRAMES) => Array.from({ length: count }, () => ms);
+
+  it("ignores a lone stall, so a fast renderer moves exactly as it did per frame", () => {
+    expect(framesIn(steadyInterval([...frames(FRAME_MS), 80]))).toBe(1);
+  });
+
+  it("ignores the run of stalls a nav link jump causes on a fast renderer", () => {
+    // Measured on an Intel UHD 620 at 60 fps: the first frames after the jump, then steady.
+    const jump = [16, 124, 10, 19, 18, 249, 108, 151, 117, 268, 72, 371, 16, 21];
+    for (let i = 1; i <= jump.length; i++) {
+      expect(framesIn(steadyInterval([...frames(FRAME_MS), ...jump.slice(0, i)])), `after ${i} frames`).toBe(1);
+    }
+  });
+
+  it("follows a renderer that is slow on every frame", () => {
+    expect(steadyInterval([FRAME_MS, ...frames(300)])).toBe(300);
+    expect(framesIn(steadyInterval(frames(300)))).toBe(6);
+  });
+
+  it("does not catch up until it has seen enough frames", () => {
+    expect(framesIn(steadyInterval(frames(300, JUDGE_FRAMES - 1)))).toBe(1);
+    expect(framesIn(steadyInterval([]))).toBe(1);
+  });
+
+  it("catches up on every frame of a still painting, already judged slow", () => {
+    expect(steadyInterval([300], true)).toBe(300);
+    expect(steadyInterval([...frames(300), FRAME_MS], true)).toBeCloseTo(FRAME_MS);
+    expect(framesIn(steadyInterval([], true))).toBe(1);
+  });
+});
+
+describe("travelFrames", () => {
+  it("keeps one frame of travel at 60 fps and above", () => {
+    expect(travelFrames(FRAME_MS)).toBe(1);
+    expect(travelFrames(1000 / 144)).toBe(1);
+  });
+
+  it("lets a slow frame travel at most twice as far, so strokes do not flip in large batches", () => {
+    expect(travelFrames(FRAME_MS * 2)).toBe(2);
+    expect(travelFrames(300)).toBe(2);
   });
 });
 
@@ -146,10 +192,10 @@ describe("followScroll", () => {
     expect(frames).toBeLessThan(1000);
   });
 
-  it("travels as far in a slow frame as in the 60 fps frames it stands for, and no further", () => {
+  it("travels at most twice the cap in a slow frame, however many 60 fps frames it stands for", () => {
     const slow = 100;
-    const step = followScroll(0, 4300, frameEase(0.09, frameElapsed(slow)), 55 * framesIn(slow));
-    expect(step).toBe(55 * 6);
+    const step = followScroll(0, 4300, frameEase(0.09, frameElapsed(slow)), 55 * travelFrames(slow));
+    expect(step).toBe(55 * 2);
   });
 
   it("jumps at once without a cap, as reduced motion does", () => {
