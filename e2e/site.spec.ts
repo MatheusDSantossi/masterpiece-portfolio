@@ -197,9 +197,35 @@ test.describe("with motion", () => {
     const pops = await page.evaluate(() => window.__paintPops ?? []);
     // The page lands thousands of pixels away in one frame. Easing alone swept the painting through the day
     // further than a stroke per frame and strokes flickered for seconds; capped travel glides instead.
-    // Measured on the software renderer CI uses: worst frame 4.7-8.2% uncapped, 0.11-0.20% capped.
+    // Measured on the software renderer CI uses: worst frame 4.7-8.2% uncapped, 0.11-0.20% capped. Slow frames now
+    // travel up to two steps each (travelFrames): 0.60-0.88%. Travelling all six a slow frame stands for reached 4-5%.
     expect(pops.length, "frames the painting took to follow the jump").toBeGreaterThan(10);
     expect(Math.max(...pops), "worst frame: share of pixels that jumped").toBeLessThan(0.01);
+  });
+
+  test("background stays still under the mouse on a software renderer, and still follows the scroll", async ({ page }) => {
+    // Headless browsers render WebGL in software, far too slow for the bead and cursor light to follow the mouse.
+    await probePaint(page);
+    await page.goto("/");
+    await expect(page.locator("#paint.ready")).toBeAttached({ timeout: 60_000 });
+    await waitForPaintRest(page);
+
+    const before = await page.evaluate(() => window.__paintFrame?.count ?? 0);
+    const { width, height } = page.viewportSize() ?? { width: 800, height: 600 };
+    for (let i = 0; i < 40; i++) {
+      await page.mouse.move(width * (0.1 + 0.02 * i), height * (i % 2 ? 0.3 : 0.7));
+      await page.waitForTimeout(50);
+    }
+    await waitForPaintRest(page);
+    const drawn = (await page.evaluate(() => window.__paintFrame?.count ?? 0)) - before;
+    // Before the still painting, each move queued another frame. One frame is allowed: a few seconds after load
+    // the background times a frame again, in case a busy page made a fast renderer look slow.
+    expect(drawn, "frames drawn while the mouse moved").toBeLessThanOrEqual(1);
+
+    const settled = await page.evaluate(() => window.__paintFrame?.count ?? 0);
+    await page.evaluate(() => window.scrollTo({ top: 1200, behavior: "instant" }));
+    await page.waitForFunction((count) => (window.__paintFrame?.count ?? 0) > count, settled);
+    await waitForPaintRest(page);
   });
 });
 

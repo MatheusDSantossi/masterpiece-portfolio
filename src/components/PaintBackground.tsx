@@ -5,11 +5,16 @@ import { useEffect, useRef } from "react";
 import {
   blendLight,
   followScroll,
-  FRAME_BUDGET,
+  frameEase,
+  frameElapsed,
   horizonDrift,
+  JUDGE_FRAMES,
+  judgeStill,
   MAX_TRAVEL,
-  MIN_QUALITY,
+  renderScale,
   sceneLight,
+  steadyInterval,
+  travelFrames,
   type Light,
 } from "@/lib/paint/day";
 import { createPrograms, type Program } from "@/lib/paint/gl";
@@ -24,6 +29,8 @@ import { CELLS_FS, COLORS_FS, LANDSCAPE_FS, strokeGrid, type StrokeGrid } from "
  */
 const SEED = 3.1;
 const CALIBRATION_FRAMES = 3;
+/** How long after load a still painting times a frame again, in ms, in case a busy page made calibration judge it slow. */
+const RECHECK_MS = 3000;
 
 export function PaintBackground() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -51,6 +58,12 @@ export function PaintBackground() {
     // barely show, while a dropped frame does. It never changes afterwards: the grain is drawn per
     // canvas pixel, so lowering it mid-scroll made the whole painting visibly jump to a coarser size.
     let quality = 1;
+    // A renderer too slow to follow the cursor keeps the painting still: no bead, no cursor light, only the scroll.
+    // Judged again from the intervals between frames, so it can change either way (see judgeStill).
+    let still = false;
+    const intervals: number[] = [];
+    let lastFrame = 0;
+    let recheckId = 0;
     let scenes: HTMLElement[] = [];
     // Scene centers in page coordinates. Measured when layout changes, not per frame: reading layout
     // every frame forced a synchronous reflow whenever another effect had just written to the DOM.
@@ -142,45 +155,71 @@ export function PaintBackground() {
       gl.uniform4f(u("uGrid"), grid.fineX, grid.fineY, grid.broadX, grid.broadY);
       gl.uniform2f(u("uColorsRes"), grid.width, grid.height);
       gl.uniform2f(u("uMouse"), bx * dpr, (innerHeight - by) * dpr);
-      gl.uniform1f(u("uBead"), innerWidth < 640 ? 0 : 0.105);
+      gl.uniform1f(u("uBead"), still || innerWidth < 640 ? 0 : 0.105);
       gl.uniform1f(u("uSeed"), SEED);
       gl.uniform1f(u("uDim"), s.dim);
       landscape.draw(canvas.width, canvas.height);
     };
 
-    /** Times one synchronous frame at full scale and lowers the render scale to fit FRAME_BUDGET. */
-    const calibrate = (gl: WebGLRenderingContext) => {
-      const pixel = new Uint8Array(4);
-      // readPixels waits for the GPU to finish. The first frame also absorbs driver warm-up and the stroke bake,
-      // so it is not timed. The page is still loading while this runs, so one sample can be inflated by other
-      // work; the fastest of a few is the closest to what a frame really costs.
+    /** Draws one frame and waits for the GPU to finish it (readPixels does), returning how long that took in ms. */
+    const timeFrame = (gl: WebGLRenderingContext) => {
+      const start = performance.now();
       render();
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      return performance.now() - start;
+    };
+
+    /** Times frames at full scale, lowers the render scale to fit FRAME_BUDGET, and keeps the painting still if even that is far off. */
+    const calibrate = (gl: WebGLRenderingContext) => {
+      // The first frame also absorbs driver warm-up and the stroke bake, so it is not timed. The page is still
+      // loading while this runs, so one sample can be inflated by other work; the fastest of a few is the closest
+      // to what a frame really costs.
+      timeFrame(gl);
       let elapsed = Infinity;
-      for (let i = 0; i < CALIBRATION_FRAMES; i++) {
-        const start = performance.now();
-        render();
-        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-        elapsed = Math.min(elapsed, performance.now() - start);
-      }
-      // Cost grows with the pixel count, the square of the scale.
-      quality = Math.min(1, Math.max(MIN_QUALITY, Math.sqrt(FRAME_BUDGET / Math.max(elapsed, 0.001))));
+      for (let i = 0; i < CALIBRATION_FRAMES; i++) elapsed = Math.min(elapsed, timeFrame(gl));
+      ({ quality, still } = renderScale(elapsed));
       if (quality < 1) sizeCanvas();
     };
 
-    const frame = () => {
-      const ease = reduce ? 1 : 0.09;
+    /** Times one frame once the page has settled, and lets a still painting follow the cursor if it fits after all. */
+    const recheck = (gl: WebGLRenderingContext) => {
+      if (disposed || !still) return;
+      // The canvas is now at the render scale; a full-scale frame costs 1 / quality² as much.
+      if (renderScale(timeFrame(gl) / (quality * quality)).still) return;
+      still = false;
+      intervals.length = 0;
+      wake();
+    };
+
+    const frame = (now: number) => {
+      // The first frame after a rest counts as one: the time before it was spent idle, not drawing.
+      const interval = lastFrame ? now - lastFrame : 0;
+      if (lastFrame) {
+        intervals.push(interval);
+        if (intervals.length > JUDGE_FRAMES) intervals.shift();
+        still = judgeStill(still, intervals);
+      }
+      // A slow renderer covers the distance of the 60 fps frames each frame took, so motion keeps the same real time.
+      const steady = lastFrame ? steadyInterval(intervals, still) : 0;
+      lastFrame = now;
+      const ease = reduce ? 1 : frameEase(0.09, frameElapsed(steady));
       const d = [scrollY - sy, tx - px, ty - py, tbx - bx, tby - by] as const;
       // Reduced motion keeps the instant jump: one change, no sweep through the day.
-      sy = followScroll(sy, scrollY, ease, reduce ? Infinity : innerHeight * MAX_TRAVEL);
-      px += d[1] * ease;
-      py += d[2] * ease;
-      bx += d[3] * ease;
-      by += d[4] * ease;
+      sy = followScroll(sy, scrollY, ease, reduce ? Infinity : innerHeight * MAX_TRAVEL * travelFrames(steady));
+      // A still painting leaves the light and the bead where they are.
+      if (!still) {
+        px += d[1] * ease;
+        py += d[2] * ease;
+        bx += d[3] * ease;
+        by += d[4] * ease;
+      }
       render();
-      const moving = Math.abs(d[0]) > 0.4 || Math.abs(d[1]) + Math.abs(d[2]) > 0.002 || Math.abs(d[3]) + Math.abs(d[4]) > 0.4;
-      if (moving) frameId = requestAnimationFrame(frame);
-      else awake = false;
+      const following = !still && (Math.abs(d[1]) + Math.abs(d[2]) > 0.002 || Math.abs(d[3]) + Math.abs(d[4]) > 0.4);
+      if (Math.abs(d[0]) > 0.4 || following) frameId = requestAnimationFrame(frame);
+      else {
+        awake = false;
+        lastFrame = 0;
+      }
     };
 
     const wake = () => {
@@ -216,7 +255,8 @@ export function PaintBackground() {
         tx = (e.clientX / innerWidth) * 2 - 1;
         ty = 1 - (e.clientY / innerHeight) * 2;
       }
-      wake();
+      // On a still painting the cursor changes nothing, and every frame it woke would be a slow one.
+      if (!still) wake();
     };
 
     collectScenes();
@@ -252,6 +292,7 @@ export function PaintBackground() {
       render();
       canvas.classList.add("ready");
       wake();
+      if (still) recheckId = window.setTimeout(() => recheck(gl), RECHECK_MS);
     });
     // Content above a scene can grow after load (fonts, images, the timeline), moving every center below it.
     const layoutObserver = new ResizeObserver(() => {
@@ -267,6 +308,7 @@ export function PaintBackground() {
     return () => {
       disposed = true;
       cancelAnimationFrame(frameId);
+      clearTimeout(recheckId);
       layoutObserver.disconnect();
       removeEventListener("resize", resize);
       removeEventListener("scroll", wake);
