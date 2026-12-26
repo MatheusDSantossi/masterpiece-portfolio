@@ -71,6 +71,49 @@ export function frameEase(ease: number, elapsed: number): number {
 }
 
 /**
+ * How many 60 fps frames a frame `interval` ms after the last one stands for: at least one, at most MAX_FRAME_MS.
+ * Rounded to whole frames, so vsync jitter at 60 Hz and every frame at 120 or 144 Hz count as one and move exactly
+ * as they did per frame; only a slow frame catches up.
+ */
+export function framesIn(interval: number): number {
+  return Math.min(Math.max(Math.round(interval / FRAME_MS), 1), Math.round(MAX_FRAME_MS / FRAME_MS));
+}
+
+/**
+ * Frames, in a row, the renderer is judged over: whether to catch up (steadyInterval) and whether to stay still (judgeStill).
+ * A nav link jump stalls even a fast renderer for 6 to 7 frames in a row (100-470ms each on an Intel UHD 620 at 60 fps).
+ */
+export const JUDGE_FRAMES = 12;
+
+/**
+ * The interval to catch up by, given the intervals between the latest frames in ms: the fastest of the last JUDGE_FRAMES,
+ * or 0 until there are that many. Catching up on a fast renderer's stalls made the glide after a nav link jump take
+ * longer steps than it did at 60 fps, so only a renderer slow on every frame catches up. A still painting has already
+ * been judged slow, so it catches up by its latest frame from the start.
+ */
+export function steadyInterval(intervals: readonly number[], still = false): number {
+  if (still) return intervals.at(-1) ?? 0;
+  return intervals.length < JUDGE_FRAMES ? 0 : Math.min(...intervals.slice(-JUDGE_FRAMES));
+}
+
+/** The time a frame `interval` ms after the last one stands for, in ms, for frameEase. */
+export function frameElapsed(interval: number): number {
+  return framesIn(interval) * FRAME_MS;
+}
+
+/** The most MAX_TRAVEL steps one slow frame may take. */
+const MAX_TRAVEL_FRAMES = 2;
+
+/**
+ * How many MAX_TRAVEL steps the painting's scroll may take in a frame `interval` ms after the last one.
+ * Travelling all the 60 fps frames a slow frame stands for flipped up to 5% of the strokes at once on a software
+ * renderer; twice the step keeps a glide within the 1% the nav link test allows.
+ */
+export function travelFrames(interval: number): number {
+  return Math.min(framesIn(interval), MAX_TRAVEL_FRAMES);
+}
+
+/**
  * GPU time one full-scale frame of the painting may take before the render scale is lowered, in ms.
  * Calibration times the canvas alone, but the glass panels blur it again every frame it changes
  * (about 5ms on an Intel UHD 620 at 1680x900), so the painting gets about half of the 16.7ms frame.
@@ -91,6 +134,36 @@ export function renderScale(elapsed: number): { quality: number; still: boolean 
   const fit = Math.sqrt(FRAME_BUDGET / Math.max(elapsed, 0.001));
   if (fit * fit * STILL_OVER < MIN_QUALITY * MIN_QUALITY) return { quality: MIN_QUALITY, still: true };
   return { quality: Math.min(1, Math.max(MIN_QUALITY, fit)), still: false };
+}
+
+/** Frames slower than this, in ms, are too slow to follow the cursor: easing stops catching up past MAX_FRAME_MS. */
+const SLOW_FRAME_MS = MAX_FRAME_MS;
+/** Frames faster than this, in ms (20 fps), are fast enough to follow it again. */
+const FAST_FRAME_MS = 50;
+
+/**
+ * Whether the painting should stay still, given whether it is now and the intervals between its latest frames, in ms.
+ * Calibration judges from a few frames at load, when other work can make a fast renderer look slow, so the verdict
+ * keeps being checked against real frames: it goes still only when every one of the last JUDGE_FRAMES was slow, and
+ * back only when every one was fast. Between the two it holds, so a renderer near the line does not flip back and forth.
+ */
+export function judgeStill(still: boolean, intervals: readonly number[]): boolean {
+  if (intervals.length < JUDGE_FRAMES) return still;
+  const recent = intervals.slice(-JUDGE_FRAMES);
+  if (still) return !recent.every((interval) => interval < FAST_FRAME_MS);
+  return recent.every((interval) => interval > SLOW_FRAME_MS);
+}
+
+/** How long the glass bead takes to fade in or out when the painting stops or starts following the cursor, in ms. */
+export const BEAD_FADE_MS = 300;
+
+/**
+ * How much of the bead shows (0 to 1) after a frame `interval` ms after the last one. Switching it in one frame
+ * popped 1.6% of the painting. A long frame counts as MAX_FRAME_MS at most, so a stall cannot skip the fade.
+ */
+export function fadeBead(shown: number, still: boolean, interval: number): number {
+  const step = Math.min(Math.max(interval, 0), MAX_FRAME_MS) / BEAD_FADE_MS;
+  return still ? Math.max(0, shown - step) : Math.min(1, shown + step);
 }
 
 /** One frame of the painting following the page scroll: eased, then capped at maxStep (Infinity for no cap). */
