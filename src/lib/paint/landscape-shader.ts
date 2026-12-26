@@ -49,14 +49,18 @@ export function strokeGrid(aspect: number): StrokeGrid {
   return { fineX, fineY, broadX, broadY, width: 2 * fineX, height: 2 * fineY + 2 * broadY };
 }
 
-/** Shared by every pass so they agree on every stroke. */
+/**
+ * Shared by every pass so they agree on every stroke.
+ * SEED is compiled in, not a uniform: an NVIDIA MX130 hashed the same uniform value two different ways, so the hills
+ * and the bank snapped between two outlines from one frame to the next.
+ */
 const STROKES = `
-uniform vec2 uRes;uniform float uSeed;
+uniform vec2 uRes;const float SEED=3.1;
 const float H=-.06;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 vec2 hash2(vec2 p){return vec2(hash(p),hash(p+17.3));}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
-float sAng(vec2 c){if(c.y<H)return (noise(c*6.)-.5)*.3;return (noise(c*2.+uSeed)-.5)*1.7+.3;}
+float sAng(vec2 c){if(c.y<H)return (noise(c*6.)-.5)*.3;return (noise(c*2.+SEED)-.5)*1.7+.3;}
 vec2 center(vec2 cid,vec2 r,float sz){return (cid+.5+(r-.5)*.85)*sz;}
 void stroke(vec2 p,vec2 cid,float sz,float sd,vec2 asp,out vec2 ctr,out vec2 l,out vec2 r){
   r=hash2(cid+sd);
@@ -101,11 +105,11 @@ uniform vec2 uPar,uSun;uniform float uStars;uniform vec3 cTop,cLow,cSun,cHill,cW
 float fw=.002;
 float edge(float x,float at,float soft){return smoothstep(at+soft,at-soft,x);}
 float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<3;i++){v+=a*noise(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return v;}
-float n1(float x){return noise(vec2(x,uSeed*3.7));}
+float n1(float x){return noise(vec2(x,SEED*3.7));}
 vec3 sky(vec2 c,float h){
   float t=clamp((c.y-h)/.62,0.,1.);
   vec3 col=mix(cLow,cTop,pow(t,.75));
-  float n=fbm(c*vec2(1.4,4.2)+vec2(uSeed+uPar.x*.05,uSeed));
+  float n=fbm(c*vec2(1.4,4.2)+vec2(SEED+uPar.x*.05,SEED));
   col=mix(col,mix(cLow,vec3(1.),.35),smoothstep(.54,.86,n)*.48*(1.-.8*uStars)*(.3+.7*t));
   float d=length(c-uSun);
   col+=cSun*exp(-d*5.5)*.5*(1.-uStars);
@@ -113,7 +117,7 @@ vec3 sky(vec2 c,float h){
   vec2 mo=vec2(.40,.30);float dm=length(c-mo);
   col+=vec3(.55,.62,.75)*exp(-dm*9.)*.35*uStars;
   col=mix(col,vec3(.95,.92,.80),edge(dm,.041,max(.005,fw))*uStars);
-  col+=step(.9925,hash(floor(c*44.)+uSeed))*uStars*smoothstep(.04,.3,t)*vec3(1.,.95,.8);
+  col+=step(.9925,hash(floor(c*44.)+SEED))*uStars*smoothstep(.04,.3,t)*vec3(1.,.95,.8);
   float r1=h+.02+.21*n1(c.x*1.25+3.+uPar.x*.04);
   float r2=h-.004+.12*n1(c.x*2.3+9.+uPar.x*.09);
   col=mix(col,mix(cHill,cLow,.5),edge(c.y,r1,fw));
@@ -122,7 +126,7 @@ vec3 sky(vec2 c,float h){
 vec3 scene(vec2 c){
   float h=H+uPar.y*.02;
   bool water=c.y<=h+fw;float dep=0.,wob=0.;
-  if(water){dep=max(h-c.y,0.);wob=(noise(vec2(c.x*2.5+uSeed,c.y*38.))-.5)*(.03+dep*.24);}
+  if(water){dep=max(h-c.y,0.);wob=(noise(vec2(c.x*2.5+SEED,c.y*38.))-.5)*(.03+dep*.24);}
   vec3 col=sky(water?vec2(c.x+wob,h+dep*.9):c,h);
   if(water){
     col=mix(col,cWater,(.30+dep*.55)*edge(c.y,h,fw));
