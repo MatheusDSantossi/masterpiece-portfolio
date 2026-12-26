@@ -154,6 +154,18 @@ export function judgeStill(still: boolean, intervals: readonly number[]): boolea
   return recent.every((interval) => interval > SLOW_FRAME_MS);
 }
 
+/** How long the glass bead takes to fade in or out when the painting stops or starts following the cursor, in ms. */
+export const BEAD_FADE_MS = 300;
+
+/**
+ * How much of the bead shows (0 to 1) after a frame `interval` ms after the last one. Switching it in one frame
+ * popped 1.6% of the painting. A long frame counts as MAX_FRAME_MS at most, so a stall cannot skip the fade.
+ */
+export function fadeBead(shown: number, still: boolean, interval: number): number {
+  const step = Math.min(Math.max(interval, 0), MAX_FRAME_MS) / BEAD_FADE_MS;
+  return still ? Math.max(0, shown - step) : Math.min(1, shown + step);
+}
+
 /** One frame of the painting following the page scroll: eased, then capped at maxStep (Infinity for no cap). */
 export function followScroll(current: number, target: number, ease: number, maxStep: number): number {
   const step = (target - current) * ease;

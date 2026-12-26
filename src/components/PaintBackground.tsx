@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import {
   blendLight,
+  fadeBead,
   followScroll,
   frameEase,
   frameElapsed,
@@ -60,6 +61,8 @@ export function PaintBackground() {
     // A renderer too slow to follow the cursor keeps the painting still: no bead, no cursor light, only the scroll.
     // Judged again from the intervals between frames, so it can change either way (see judgeStill).
     let still = false;
+    // How much of the bead shows, 0 to 1: it fades when the painting goes still or follows again (see fadeBead).
+    let bead = 1;
     const intervals: number[] = [];
     let lastFrame = 0;
     let recheckId = 0;
@@ -152,9 +155,18 @@ export function PaintBackground() {
       gl.uniform4f(u("uGrid"), grid.fineX, grid.fineY, grid.broadX, grid.broadY);
       gl.uniform2f(u("uColorsRes"), grid.width, grid.height);
       gl.uniform2f(u("uMouse"), bx * dpr, (innerHeight - by) * dpr);
-      gl.uniform1f(u("uBead"), still || innerWidth < 640 ? 0 : 0.105);
+      const radius = innerWidth < 640 ? 0 : 0.105;
+      gl.uniform1f(u("uBead"), bead < 1 ? 0 : radius);
       gl.uniform1f(u("uDim"), s.dim);
       landscape.draw(canvas.width, canvas.height);
+      if (bead <= 0 || bead >= 1 || !radius) return;
+      // A fading bead is blended over the painting without it. The canvas itself stays opaque.
+      gl.enable(gl.BLEND);
+      gl.blendColor(0, 0, 0, bead);
+      gl.blendFuncSeparate(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA, gl.ONE, gl.ZERO);
+      gl.uniform1f(u("uBead"), radius);
+      landscape.draw(canvas.width, canvas.height);
+      gl.disable(gl.BLEND);
     };
 
     /** Draws one frame and waits for the GPU to finish it (readPixels does), returning how long that took in ms. */
@@ -174,6 +186,8 @@ export function PaintBackground() {
       let elapsed = Infinity;
       for (let i = 0; i < CALIBRATION_FRAMES; i++) elapsed = Math.min(elapsed, timeFrame(gl));
       ({ quality, still } = renderScale(elapsed));
+      // The painting has not faded in yet, so the bead starts where it belongs.
+      bead = still ? 0 : 1;
       if (quality < 1) sizeCanvas();
     };
 
@@ -195,6 +209,7 @@ export function PaintBackground() {
         if (intervals.length > JUDGE_FRAMES) intervals.shift();
         still = judgeStill(still, intervals);
       }
+      bead = fadeBead(bead, still, interval);
       // A slow renderer covers the distance of the 60 fps frames each frame took, so motion keeps the same real time.
       const steady = lastFrame ? steadyInterval(intervals, still) : 0;
       lastFrame = now;
@@ -211,7 +226,8 @@ export function PaintBackground() {
       }
       render();
       const following = !still && (Math.abs(d[1]) + Math.abs(d[2]) > 0.002 || Math.abs(d[3]) + Math.abs(d[4]) > 0.4);
-      if (Math.abs(d[0]) > 0.4 || following) frameId = requestAnimationFrame(frame);
+      const fading = bead !== (still ? 0 : 1);
+      if (Math.abs(d[0]) > 0.4 || following || fading) frameId = requestAnimationFrame(frame);
       else {
         awake = false;
         lastFrame = 0;

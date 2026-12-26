@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  BEAD_FADE_MS,
+  fadeBead,
   FRAME_MS,
   JUDGE_FRAMES,
   MIN_QUALITY,
@@ -124,6 +126,35 @@ describe("judgeStill", () => {
   it("keeps either verdict for frames between fast and slow, so it does not flip back and forth", () => {
     expect(judgeStill(false, frames(70))).toBe(false);
     expect(judgeStill(true, frames(70))).toBe(true);
+  });
+});
+
+describe("fadeBead", () => {
+  /** The bead after each frame until it stops changing. */
+  const fade = (shown: number, still: boolean, interval: number) => {
+    const steps: number[] = [];
+    for (let next = fadeBead(shown, still, interval); next !== shown; next = fadeBead(shown, still, interval)) steps.push((shown = next));
+    return steps;
+  };
+
+  it("leaves a full bead alone on a renderer that never goes still", () => {
+    expect(fadeBead(1, false, 0)).toBe(1);
+    expect(fadeBead(1, false, FRAME_MS)).toBe(1);
+    expect(fadeBead(1, false, 5000)).toBe(1);
+  });
+
+  it("takes BEAD_FADE_MS to appear and to leave, whatever the frame rate", () => {
+    for (const interval of [1000 / 144, FRAME_MS, 50]) {
+      expect(Math.abs(fade(0, false, interval).length * interval - BEAD_FADE_MS)).toBeLessThanOrEqual(interval);
+      expect(Math.abs(fade(1, true, interval).length * interval - BEAD_FADE_MS)).toBeLessThanOrEqual(interval);
+    }
+    expect(fade(0, false, FRAME_MS).at(-1)).toBe(1);
+    expect(fade(1, true, FRAME_MS).at(-1)).toBe(0);
+  });
+
+  it("never skips the fade in one long frame", () => {
+    expect(fadeBead(0, false, 5000)).toBeLessThan(0.5);
+    expect(fadeBead(1, true, 5000)).toBeGreaterThan(0.5);
   });
 });
 
