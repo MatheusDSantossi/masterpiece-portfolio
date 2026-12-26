@@ -27,7 +27,6 @@ import { CELLS_FS, COLORS_FS, LANDSCAPE_FS, strokeGrid, type StrokeGrid } from "
  * Which stroke covers each pixel is baked into a texture whenever the canvas changes size, and each
  * frame shades every stroke once into a small texture before painting the pixels (see landscape-shader.ts).
  */
-const SEED = 3.1;
 const CALIBRATION_FRAMES = 3;
 /** How long after load a still painting times a frame again, in ms, in case a busy page made calibration judge it slow. */
 const RECHECK_MS = 3000;
@@ -119,7 +118,6 @@ export function PaintBackground() {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, cellTexture, 0);
       cells.use();
       gl.uniform2f(cells.uniform("uRes"), canvas.width, canvas.height);
-      gl.uniform1f(cells.uniform("uSeed"), SEED);
       cells.draw(canvas.width, canvas.height);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       landscape.use();
@@ -139,7 +137,6 @@ export function PaintBackground() {
       gl.uniform4f(c("uGrid"), grid.fineX, grid.fineY, grid.broadX, grid.broadY);
       gl.uniform2f(c("uPar"), px, py * 0.6 + s.drift);
       gl.uniform2f(c("uSun"), s.sp[0], s.sp[1]);
-      gl.uniform1f(c("uSeed"), SEED);
       gl.uniform1f(c("uStars"), s.stars);
       gl.uniform3fv(c("cTop"), s.top);
       gl.uniform3fv(c("cLow"), s.low);
@@ -156,7 +153,6 @@ export function PaintBackground() {
       gl.uniform2f(u("uColorsRes"), grid.width, grid.height);
       gl.uniform2f(u("uMouse"), bx * dpr, (innerHeight - by) * dpr);
       gl.uniform1f(u("uBead"), still || innerWidth < 640 ? 0 : 0.105);
-      gl.uniform1f(u("uSeed"), SEED);
       gl.uniform1f(u("uDim"), s.dim);
       landscape.draw(canvas.width, canvas.height);
     };
