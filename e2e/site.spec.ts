@@ -141,6 +141,48 @@ async function waitForPaintRest(page: Page) {
   await page.waitForFunction(() => performance.now() - (window.__paintFrame?.at ?? 0) > 800, undefined, { timeout: 60_000 });
 }
 
+/** A still painting times one more frame 3s after load and may switch by itself; tests wait this long to let that pass. */
+const AFTER_RECHECK_MS = 3500;
+
+/** Lets a test set how long the background thinks each frame took (__frameMs), before the page loads. */
+async function controlFrameTime(page: Page) {
+  // The switch depends on how long frames take, so a test at the machine's own speed depends on the machine.
+  await page.addInitScript(() => {
+    const request = window.requestAnimationFrame.bind(window);
+    let now = 0;
+    let last = 0;
+    window.requestAnimationFrame = (callback) =>
+      request((time) => {
+        // Every callback of a frame gets the same time, so the clock moves once per real frame.
+        if (window.__frameMs && time !== last) now += window.__frameMs;
+        last = time;
+        callback(window.__frameMs ? now : time);
+      });
+  });
+}
+
+/**
+ * Keeps the background drawing for a while at a given frame time, and returns the worst jump between two frames.
+ * Scrolling `step` pixels back and forth keeps it awake.
+ */
+async function drawFrames(page: Page, frameMs: number, frames: number, step = 1) {
+  const worst = await page.evaluate(
+    async ([ms, count, px]) => {
+      window.__frameMs = ms;
+      window.__paintPops = [];
+      for (let i = 0; i < count; i++) {
+        window.scrollTo({ top: (i % 2) * px, behavior: "instant" });
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return new Promise<number>((resolve) => setTimeout(() => resolve(Math.max(...(window.__paintPops ?? []))), 300));
+    },
+    [frameMs, frames, step] as const,
+  );
+  await waitForPaintRest(page);
+  return worst;
+}
+
 test("background drifts smoothly: strokes fade across scene edges instead of popping", async ({ page }) => {
   await probePaint(page);
   await page.goto("/");
@@ -176,44 +218,12 @@ test("background drifts smoothly: strokes fade across scene edges instead of pop
 test("glass bead fades when the painting goes still and when it follows the cursor again", async ({ page, isMobile }) => {
   test.skip(isMobile, "phones have no bead");
   await probePaint(page);
-  // The switch depends on how long frames take, so a test at the machine's own speed only sometimes sees it.
-  await page.addInitScript(() => {
-    const request = window.requestAnimationFrame.bind(window);
-    let now = 0;
-    let last = 0;
-    window.requestAnimationFrame = (callback) =>
-      request((time) => {
-        // Every callback of a frame gets the same time, so the clock moves once per real frame.
-        if (window.__frameMs && time !== last) now += window.__frameMs;
-        last = time;
-        callback(window.__frameMs ? now : time);
-      });
-  });
+  await controlFrameTime(page);
   await page.goto("/");
   await expect(page.locator("#paint.ready")).toBeAttached({ timeout: 60_000 });
-  // A still painting times one more frame 3s after load and may switch by itself; let that pass first.
-  await page.waitForTimeout(3500);
+  await page.waitForTimeout(AFTER_RECHECK_MS);
   await waitForPaintRest(page);
 
-  /** Keeps the background drawing for a while at a given frame time, and returns the worst jump between two frames. */
-  const draw = async (frameMs: number, frames: number) => {
-    const worst = await page.evaluate(
-      async ([ms, count]) => {
-        window.__frameMs = ms;
-        window.__paintPops = [];
-        // One pixel back and forth keeps it awake without moving the scene.
-        for (let i = 0; i < count; i++) {
-          window.scrollTo({ top: i % 2, behavior: "instant" });
-          await new Promise((resolve) => requestAnimationFrame(resolve));
-        }
-        window.scrollTo({ top: 0, behavior: "instant" });
-        return new Promise<number>((resolve) => setTimeout(() => resolve(Math.max(...(window.__paintPops ?? []))), 300));
-      },
-      [frameMs, frames] as const,
-    );
-    await waitForPaintRest(page);
-    return worst;
-  };
   /** Remembers the frame on screen, and returns how much of it differs from the one remembered before. */
   const changed = () =>
     page.evaluate((jump) => {
@@ -230,12 +240,12 @@ test("glass bead fades when the painting goes still and when it follows the curs
       return jumps / (frame.length / 4);
     }, JUMP);
 
-  await draw(200, 40);
+  await drawFrames(page, 200, 40);
   await changed();
-  const appearing = await draw(20, 60);
+  const appearing = await drawFrames(page, 20, 60);
   // The bead is really there again: it covers about 2% of a desktop screen.
   expect(await changed(), "share of the painting the bead changed by appearing").toBeGreaterThan(0.005);
-  const leaving = await draw(200, 40);
+  const leaving = await drawFrames(page, 200, 40);
   expect(await changed(), "share of the painting the bead changed by leaving").toBeGreaterThan(0.005);
   // Switching the bead in one frame jumped 1.6% of the pixels.
   expect(appearing, "worst frame while the bead appears").toBeLessThan(0.002);
@@ -270,11 +280,14 @@ test.describe("with motion", () => {
   });
 
   test("background stays still under the mouse on a software renderer, and still follows the scroll", async ({ page }) => {
-    // Headless browsers render WebGL in software, far too slow for the bead and cursor light to follow the mouse.
+    // A fast enough CI machine follows the mouse even in software, so the test sets the slow frames itself.
     await probePaint(page);
+    await controlFrameTime(page);
     await page.goto("/");
     await expect(page.locator("#paint.ready")).toBeAttached({ timeout: 60_000 });
+    await page.waitForTimeout(AFTER_RECHECK_MS);
     await waitForPaintRest(page);
+    await drawFrames(page, 200, 40, 20);
 
     const before = await page.evaluate(() => window.__paintFrame?.count ?? 0);
     const { width, height } = page.viewportSize() ?? { width: 800, height: 600 };
@@ -284,8 +297,7 @@ test.describe("with motion", () => {
     }
     await waitForPaintRest(page);
     const drawn = (await page.evaluate(() => window.__paintFrame?.count ?? 0)) - before;
-    // Before the still painting, each move queued another frame. One frame is allowed: a few seconds after load
-    // the background times a frame again, in case a busy page made a fast renderer look slow.
+    // Before the still painting, each move queued another frame. One frame is allowed, for a late layout change.
     expect(drawn, "frames drawn while the mouse moved").toBeLessThanOrEqual(1);
 
     const settled = await page.evaluate(() => window.__paintFrame?.count ?? 0);
