@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BROAD, FINE, strokeGrid } from "./landscape-shader";
+import { BROAD, CELLS_FS, COLORS_FS, FINE, LANDSCAPE_FS, strokeGrid } from "./landscape-shader";
 
 /** The bead's radius, uBead in PaintBackground: its lens looks up strokes up to this far past the screen edge. */
 const BEAD = 0.105;
@@ -27,5 +27,14 @@ describe("strokeGrid", () => {
   it("stays small enough to shade every frame", () => {
     const grid = strokeGrid(2.4);
     expect(grid.width * grid.height).toBeLessThan(20_000);
+  });
+});
+
+describe("landscape shaders", () => {
+  it("compile the seed in, since an NVIDIA driver hashed a seed uniform two different ways", () => {
+    for (const source of [CELLS_FS, COLORS_FS, LANDSCAPE_FS]) {
+      expect(source).toContain("const float SEED=3.1;");
+      expect(source).not.toMatch(/uniform[^;]*seed/i);
+    }
   });
 });
